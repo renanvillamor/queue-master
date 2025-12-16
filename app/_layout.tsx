@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { PaperProvider } from "react-native-paper";
 import "react-native-reanimated";
 import "../global.css";
+import SnackbarMessage from "./components/snackbar-message";
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -60,6 +61,7 @@ function RootLayoutNav() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             {/* <Stack.Screen name="modal" options={{ presentation: "modal" }} /> */}
           </Stack>
+          <SnackbarMessage />
         </BottomSheetModalProvider>
       </GestureHandlerRootView>
     </PaperProvider>
