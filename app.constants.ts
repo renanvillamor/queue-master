@@ -27,6 +27,8 @@ export const DEFAULT_TEAM = [
 export const PLAYER_FILTER_OPTIONS = [
   { label: "All", value: "all" },
   { label: "Idle", value: "idle" },
+  { label: "Queued", value: PLAYER_STATUS.QUEUED },
+  { label: "Playing", value: PLAYER_STATUS.PLAYING },
   { label: "Waiting", value: PLAYER_STATUS.WAITING },
 ];
 

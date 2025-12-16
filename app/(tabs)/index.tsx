@@ -187,6 +187,17 @@ export default function CourtScreen() {
         useCourtStore
           .getState()
           .addQueueToCourt(pendingMoveCourt.id!, autoStartQueue);
+
+        // Update player status to PLAYING
+        const players =
+          autoStartQueue.teams?.flatMap((team) => team.players) ?? [];
+        players.forEach((player) => {
+          updatePlayer({
+            ...player,
+            status: PLAYER_STATUS.PLAYING as PlayerStatus,
+          });
+        });
+
         if (autoStartQueue.id) {
           useQueueStore.getState().removeQueue(autoStartQueue.id);
         }

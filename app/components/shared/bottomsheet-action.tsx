@@ -19,7 +19,7 @@ const BottomSheetAction = React.forwardRef<any, BottomSheetActionProps>(
   ({ children, ...props }, ref) => {
     const initialRef: any = null;
     const bottomSheetRef = useRef<BottomSheetModal>(initialRef);
-    const snapPoints = useMemo(() => ["45%"], []);
+    const snapPoints = useMemo(() => ["50%"], []);
 
     const open = () => {
       bottomSheetRef.current?.present();

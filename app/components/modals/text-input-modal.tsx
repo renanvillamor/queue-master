@@ -1,4 +1,5 @@
 import useGenericModalStore from "@/stores/useGenericModalStore";
+import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { StyleSheet, View } from "react-native";
 import { Button, Modal, Portal, Text, TextInput } from "react-native-paper";
@@ -40,6 +41,10 @@ function TextInputModal({
   const toggleTextInputModal = useGenericModalStore(
     (state) => state.toggleTextInputModal
   );
+
+  useEffect(() => {
+    reset({ value: defaultValue });
+  }, [defaultValue, reset]);
 
   const onSubmit = (data: FormData) => {
     const { value } = data;

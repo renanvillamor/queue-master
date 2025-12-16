@@ -18,6 +18,7 @@ import {
   FontAwesome6,
   Ionicons,
   MaterialCommunityIcons,
+  MaterialIcons,
 } from "@expo/vector-icons";
 import moment from "moment";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,9 +34,10 @@ import {
 } from "react-native-paper";
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import MatchSuggestionModal from "../components/modals/match-suggestion-modal";
-import PlayerHistoryModal from "../components/modals/player-history-modal";
 import SelectModal from "../components/modals/select-modal";
 import PlayerForm from "../components/player/player-form";
+import PlayerHistoryModal from "../components/player/player-history-modal";
+import SortModal from "../components/player/sort-modal";
 import BottomSheetAction from "../components/shared/bottomsheet-action";
 
 export default function PlayersScreen() {
@@ -56,6 +58,11 @@ export default function PlayersScreen() {
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedPlayers, setSelectedPlayers] = useState<Player[]>([]);
   const [multiSelectActionMode, setMultiSelectActionMode] = useState(false);
+  const [sortField, setSortField] = useState<"name" | "lastPlayed" | "matches">(
+    "name"
+  );
+  const [sortAscending, setSortAscending] = useState(true);
+  const [showSortModal, setShowSortModal] = useState(false);
 
   // Auto pairing state
   const generateDisjointMatchSuggestions = useMatchStore(
@@ -140,6 +147,7 @@ export default function PlayersScreen() {
 
   const queues = useQueueStore((state) => state.queues);
   const addQueue = useQueueStore((x) => x.addQueue);
+  const updateQueue = useQueueStore((x) => x.updateQueue);
   const addPlayerToQueue = useQueueStore((state) => state.addPlayerToQueue);
 
   const toggleSelectModal = useGenericModalStore(
@@ -159,26 +167,33 @@ export default function PlayersScreen() {
   useEffect(() => {
     let filtered = [...players];
 
-    if (playerFilter && playerFilter === "all") {
-      // Sort by name alphabetically
+    if (playerFilter === "idle") {
+      filtered = filtered.filter((p) => p.idle);
+    } else if (playerFilter !== "all") {
+      filtered = filtered.filter((p) => p.status === playerFilter && !p.idle);
+    }
+
+    // Sort based on sortBy
+    if (sortField === "name") {
       filtered.sort((a, b) => {
         if (!a.name && !b.name) return 0;
-        if (!a.name) return -1;
-        if (!b.name) return 1;
-        return a.name.localeCompare(b.name);
+        if (!a.name) return sortAscending ? -1 : 1;
+        if (!b.name) return sortAscending ? 1 : -1;
+        const cmp = a.name.localeCompare(b.name);
+        return sortAscending ? cmp : -cmp;
       });
-    } else {
-      if (playerFilter === "idle") {
-        filtered = filtered.filter((p) => p.idle);
-      } else {
-        filtered = filtered.filter((p) => p.status === playerFilter && !p.idle);
-      }
-      // Sort by lastPlayed ascending (undefined first, oldest first, most recent last)
+    } else if (sortField === "lastPlayed") {
       filtered.sort((a, b) => {
         if (!a.lastPlayed && !b.lastPlayed) return 0;
-        if (!a.lastPlayed) return -1;
-        if (!b.lastPlayed) return 1;
-        return moment(a.lastPlayed).diff(moment(b.lastPlayed));
+        if (!a.lastPlayed) return sortAscending ? -1 : 1;
+        if (!b.lastPlayed) return sortAscending ? 1 : -1;
+        const cmp = moment(a.lastPlayed).diff(moment(b.lastPlayed));
+        return sortAscending ? cmp : -cmp;
+      });
+    } else if (sortField === "matches") {
+      filtered.sort((a, b) => {
+        const cmp = (a.matches || 0) - (b.matches || 0);
+        return sortAscending ? cmp : -cmp;
       });
     }
 
@@ -194,6 +209,8 @@ export default function PlayersScreen() {
     searchQuery,
     players,
     playerFilter,
+    sortField,
+    sortAscending,
     players.map((p) => p.status).join(),
     players.map((p) => p.lastPlayed).join(),
   ]);
@@ -326,21 +343,29 @@ export default function PlayersScreen() {
       toggleSelectModal(false);
       return;
     }
-    const queuesWithOpenTeam = queues.filter(
-      (queue) =>
-        queue.isActive &&
-        queue.teams &&
-        queue.teams.some((team) => team.players.length < 2)
-    );
+    const queuesWithOpenTeam = useQueueStore
+      .getState()
+      .queues.filter(
+        (queue) =>
+          queue.isActive &&
+          queue.teams &&
+          queue.teams.some((team) => team.players.length < 2)
+      );
 
     if (queuesWithOpenTeam.length === 0) {
-      addQueue({
-        name: QUEUE_PREFIX + " " + (useQueueStore.getState().queues.length + 1),
-      });
-      // Automatically select the newly added queue
-      const updatedQueues = useQueueStore.getState().queues;
-      const createdQueue = updatedQueues[updatedQueues.length - 1];
-      onQueueSelected(createdQueue.id!);
+      const vacant = findVacantQueue();
+      if (vacant) {
+        onQueueSelected(vacant.id!);
+      } else {
+        addQueue({
+          name:
+            QUEUE_PREFIX + " " + (useQueueStore.getState().queues.length + 1),
+        });
+        // Automatically select the newly added queue
+        const updatedQueues = useQueueStore.getState().queues;
+        const createdQueue = updatedQueues[updatedQueues.length - 1];
+        onQueueSelected(createdQueue.id!);
+      }
     } else if (queuesWithOpenTeam.length === 1) {
       // Automatically select the only available queue
       onQueueSelected(queuesWithOpenTeam[0].id!);
@@ -370,7 +395,7 @@ export default function PlayersScreen() {
       const group = waitingPlayers.slice(i, i + groupSize);
       // Find a queue that has enough space for the current group (max 4 players per queue)
       let targetQueueId: string | undefined;
-      const suitableQueue = queues.find((queue) => {
+      const suitableQueue = useQueueStore.getState().queues.find((queue) => {
         if (!queue.teams) return false;
         // Count total players in all teams
         const totalPlayers = queue.teams.reduce(
@@ -382,14 +407,20 @@ export default function PlayersScreen() {
       if (suitableQueue) {
         targetQueueId = suitableQueue.id!;
       } else {
-        // Create a new queue for this group using the latest queue count
-        addQueue({
-          name:
-            QUEUE_PREFIX + " " + (useQueueStore.getState().queues.length + 1),
-        });
-        const updatedQueues = useQueueStore.getState().queues;
-        const createdQueue = updatedQueues[updatedQueues.length - 1];
-        targetQueueId = createdQueue.id!;
+        // Prefer reusing a vacant queue if one exists
+        const vacant = findVacantQueue();
+        if (vacant) {
+          targetQueueId = vacant.id!;
+        } else {
+          // Create a new queue for this group using the latest queue count
+          addQueue({
+            name:
+              QUEUE_PREFIX + " " + (useQueueStore.getState().queues.length + 1),
+          });
+          const updatedQueues = useQueueStore.getState().queues;
+          const createdQueue = updatedQueues[updatedQueues.length - 1];
+          targetQueueId = createdQueue.id!;
+        }
       }
       // Add each player in the group to the queue
       group.forEach((player) => {
@@ -476,6 +507,19 @@ export default function PlayersScreen() {
     return `${diff} min ago`;
   };
 
+  const getStatusColor = (p: Player) => {
+    if (p.idle) return colors?.surfaceDisabled;
+    switch (p.status) {
+      case PLAYER_STATUS.PLAYING:
+        return colors?.error;
+      case PLAYER_STATUS.QUEUED:
+        return colors?.warning;
+      case PLAYER_STATUS.WAITING:
+      default:
+        return colors?.success;
+    }
+  };
+
   const showPlayerFilters = () => {
     setShowFilterModal(true);
   };
@@ -496,14 +540,34 @@ export default function PlayersScreen() {
     );
   };
 
+  const findVacantQueue = () =>
+    useQueueStore
+      .getState()
+      .queues.find(
+        (q) =>
+          q.isActive &&
+          q.teams &&
+          q.teams.every((team) => team.players.length === 0)
+      );
+
   const handleGenerateSuggestions = () => {
     const eligible = gatherEligiblePlayers();
     if (eligible.length < 4) {
       showSnackbar("Need at least 4 waiting players", "error");
       return;
     }
-    // Shuffle eligible players to provide different suggestions each time
-    const shuffledEligible = [...eligible].sort(() => Math.random() - 0.5);
+    // Fisher-Yates shuffle the entire eligible pool to ensure full randomization
+    const shuffledEligible = (() => {
+      const arr = [...eligible];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    })();
+
+    // Clear previous suggestions then generate new disjoint suggestions
+    setSuggestions([]);
     const disjoint = generateDisjointMatchSuggestions(shuffledEligible);
     if (!disjoint.length) {
       showSnackbar("Unable to generate suggestions", "error");
@@ -533,10 +597,24 @@ export default function PlayersScreen() {
         return !player.idle;
       }),
     }));
-    addQueue({
-      name: QUEUE_PREFIX + " " + (queues.length + 1),
-      teams: filteredTeams,
-    });
+    // Prefer reusing a vacant queue if available
+    const vacant = findVacantQueue();
+    let targetQueueId: string | undefined;
+    if (vacant) {
+      // Update the vacant queue with the suggested teams
+      updateQueue({ ...vacant, teams: filteredTeams });
+      targetQueueId = vacant.id;
+    } else {
+      addQueue({
+        name: QUEUE_PREFIX + " " + (queues.length + 1),
+        teams: filteredTeams,
+      });
+      const updatedQueues = useQueueStore.getState().queues;
+      const createdQueue = updatedQueues[updatedQueues.length - 1];
+      targetQueueId = createdQueue.id!;
+    }
+
+    // Mark players as queued
     filteredTeams.forEach((t) =>
       t.players.forEach((p) =>
         updatePlayer({ ...p, status: PLAYER_STATUS.QUEUED as Player["status"] })
@@ -569,6 +647,13 @@ export default function PlayersScreen() {
             }
             style={{ marginLeft: 8 }}
             onPress={showPlayerFilters}
+          />
+          <MaterialIcons
+            name="sort"
+            size={28}
+            color={colors.onSurfaceVariant}
+            style={{ marginLeft: 8 }}
+            onPress={() => setShowSortModal(true)}
           />
         </View>
 
@@ -612,6 +697,18 @@ export default function PlayersScreen() {
             <List.Section>
               {filteredPlayers.map((p, i) => {
                 const isSelected = selectedPlayers.some((sp) => sp.id === p.id);
+                const leftBorderStyle = {
+                  borderLeftWidth: 6,
+                  borderLeftColor: getStatusColor(p),
+                };
+                const combinedStyle =
+                  multiSelectMode && isSelected
+                    ? [
+                        styles.player,
+                        { borderWidth: 2, borderColor: "#d1d5db" },
+                        leftBorderStyle,
+                      ]
+                    : [styles.player, leftBorderStyle];
                 return (
                   <List.Item
                     key={i}
@@ -653,14 +750,7 @@ export default function PlayersScreen() {
                     )}
                     onPress={() => showPlayerActions(p)}
                     onLongPress={() => onLongPressPlayer(p)}
-                    style={
-                      multiSelectMode && isSelected
-                        ? [
-                            styles.player,
-                            { borderWidth: 2, borderColor: "#d1d5db" },
-                          ]
-                        : styles.player
-                    }
+                    style={combinedStyle}
                     titleStyle={{ fontSize: 18 }}
                   />
                 );
@@ -749,6 +839,19 @@ export default function PlayersScreen() {
         />
       )}
 
+      {/* Player sort modal */}
+      <SortModal
+        visible={showSortModal}
+        onSave={(field, ascending) => {
+          setSortField(field as "name" | "lastPlayed" | "matches");
+          setSortAscending(ascending);
+          setShowSortModal(false);
+        }}
+        onCancel={() => setShowSortModal(false)}
+        defaultField={sortField}
+        defaultAscending={sortAscending}
+      />
+
       <ConfirmationModal
         visible={showDeleteConfirm}
         title="Confirmation"
@@ -761,7 +864,7 @@ export default function PlayersScreen() {
 
       <BottomSheetAction ref={bottomSheetRef}>
         {!multiSelectMode && selectedPlayer && (
-          <View className="flex-row items-center px-3">
+          <View className="flex-row items-center px-2">
             <Avatar.Icon size={100} icon="account" color="white" />
             <View className="ml-3">
               <Text className="text-3xl font-bold" style={styles.whiteText}>
@@ -784,17 +887,19 @@ export default function PlayersScreen() {
               key={i}
               title={p.label}
               right={() => (
-                <Switch
-                  value={p.switchValue ?? false}
-                  onValueChange={(val) =>
-                    p.onSwitchChange && p.onSwitchChange(val)
-                  }
-                  color="white"
-                />
+                <View style={{ justifyContent: "center", height: "100%" }}>
+                  <Switch
+                    value={p.switchValue ?? false}
+                    onValueChange={(val) =>
+                      p.onSwitchChange && p.onSwitchChange(val)
+                    }
+                    color="white"
+                  />
+                </View>
               )}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="py-0 px-2 min-h-10 h-10"
+              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
             />
           ) : (
@@ -807,7 +912,7 @@ export default function PlayersScreen() {
               }}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="py-0 p-2 min-h-10 h-10"
+              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
             />
           )

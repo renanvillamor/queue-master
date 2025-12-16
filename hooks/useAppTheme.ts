@@ -8,6 +8,7 @@ export const useAppTheme = () => {
       ...DefaultTheme.colors,
       primary: "#0077b6",
       success: "#6A994E",
+      warning: "#FB923C",
       brandPrimary: "#0077b6",
       primaryContainer: "#0077b6",
       onPrimaryContainer: "#FFFFFF",
