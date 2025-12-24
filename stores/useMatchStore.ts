@@ -69,6 +69,10 @@ const DEFAULT_WEIGHTS = {
   opponentDiversity: 0.25,
   mixingBonus: 0.4, // additional bonus when duplicate levels are evenly split
   idlePriority: 0.3, // prioritize players idle longest
+  // encourage under-played players (fewer total matches) to be scheduled
+  underplayedPriority: 0.25,
+  // when there are enough beginners overall, reward all-beginner quartets
+  beginnerGroup: 0.3,
 };
 
 // Saturation thresholds influence when redundancy penalties max out.
@@ -152,6 +156,11 @@ function evaluateMatchSplit(
     weights: typeof DEFAULT_WEIGHTS;
     idleMap: Record<string, number>; // minutes idle per player
     maxIdle: number; // maximum idle minutes among eligible players
+    // total counts of players per level among all eligible players
+    levelCounts: Record<string, number>;
+    // total matches played per player among all eligible players
+    matchesMap: Record<string, number>;
+    maxMatches: number; // maximum matches played among eligible players
   }
 ): { score: number; components: Record<string, number> } {
   const pairA = computeTeamPairScore(teamA[0], teamA[1], ctx);
@@ -210,12 +219,41 @@ function evaluateMatchSplit(
       ) / quartetPlayers.length;
   }
 
+  // Under-played priority: favor quartets whose players have, on average,
+  // fewer total matches compared to the most active players.
+  let underplayedScore = 0;
+  if (ctx.maxMatches > 0) {
+    const totalMatches = quartetPlayers.reduce(
+      (sum, p) => sum + (ctx.matchesMap[p.id!] ?? 0),
+      0
+    );
+    const avgMatches = totalMatches / quartetPlayers.length;
+    const normAvgMatches = Math.min(avgMatches / ctx.maxMatches, 1);
+    underplayedScore = 1 - normAvgMatches; // higher when avgMatches is lower
+  }
+
+  // Beginner grouping: if there are enough beginners overall, reward
+  // quartets that are composed entirely of beginners so they can play
+  // together instead of being mixed with higher levels.
+  let beginnerGroupBonus = 0;
+  const totalBeginners = ctx.levelCounts["Beginner"] ?? 0;
+  if (totalBeginners >= 4) {
+    const allBeginners = quartetPlayers.every(
+      (p) => p.level === "Beginner"
+    );
+    if (allBeginners) {
+      beginnerGroupBonus = ctx.weights.beginnerGroup;
+    }
+  }
+
   const score =
     (pairA.score + pairB.score) / 2 +
     ctx.weights.balance * balanceScore +
     ctx.weights.opponentDiversity * opponentDiversityScore +
     mixingBonusApplied +
-    ctx.weights.idlePriority * idleAvgNorm;
+    ctx.weights.idlePriority * idleAvgNorm +
+    ctx.weights.underplayedPriority * underplayedScore +
+    beginnerGroupBonus;
 
   return {
     score,
@@ -227,6 +265,8 @@ function evaluateMatchSplit(
       ...pairA.components, // include last computed pair components for transparency
       mixingBonusApplied,
       idleAvgNorm,
+      underplayedScore,
+      beginnerGroupBonus,
     },
   };
 }
@@ -356,6 +396,21 @@ export const useMatchStore = create<MatchStore>()(
         }
         if (maxIdle === 0) maxIdle = 1; // avoid divide by zero
 
+        // Matches map and max matches for under-played prioritization
+        const matchesMap: Record<string, number> = {};
+        let maxMatches = 0;
+        eligible.forEach((p) => {
+          const m = p.matches ?? 0;
+          matchesMap[p.id!] = m;
+          if (m > maxMatches) maxMatches = m;
+        });
+
+        // Level counts across all eligible players
+        const levelCounts: Record<string, number> = {};
+        eligible.forEach((p) => {
+          levelCounts[p.level] = (levelCounts[p.level] || 0) + 1;
+        });
+
         const ctx = {
           pairStats: get().pairStats,
           currentMatchIndex,
@@ -363,6 +418,9 @@ export const useMatchStore = create<MatchStore>()(
           weights: DEFAULT_WEIGHTS,
           idleMap,
           maxIdle,
+          levelCounts,
+          matchesMap,
+          maxMatches,
         };
 
         // Enumerate quartets
@@ -472,6 +530,19 @@ export const useMatchStore = create<MatchStore>()(
           maxIdle = replacement;
         }
         if (maxIdle === 0) maxIdle = 1;
+        const matchesMap: Record<string, number> = {};
+        let maxMatches = 0;
+        eligible.forEach((p) => {
+          const m = p.matches ?? 0;
+          matchesMap[p.id!] = m;
+          if (m > maxMatches) maxMatches = m;
+        });
+
+        const levelCounts: Record<string, number> = {};
+        eligible.forEach((p) => {
+          levelCounts[p.level] = (levelCounts[p.level] || 0) + 1;
+        });
+
         const ctx = {
           pairStats: get().pairStats,
           currentMatchIndex,
@@ -479,6 +550,9 @@ export const useMatchStore = create<MatchStore>()(
           weights: DEFAULT_WEIGHTS,
           idleMap,
           maxIdle,
+          levelCounts,
+          matchesMap,
+          maxMatches,
         };
         const quartets = combinationsOfFour(eligible);
         const all: {
@@ -598,6 +672,19 @@ export const useMatchStore = create<MatchStore>()(
           maxIdle = replacement;
         }
         if (maxIdle === 0) maxIdle = 1;
+        const matchesMap: Record<string, number> = {};
+        let maxMatches = 0;
+        eligible.forEach((p) => {
+          const m = p.matches ?? 0;
+          matchesMap[p.id!] = m;
+          if (m > maxMatches) maxMatches = m;
+        });
+
+        const levelCounts: Record<string, number> = {};
+        eligible.forEach((p) => {
+          levelCounts[p.level] = (levelCounts[p.level] || 0) + 1;
+        });
+
         const ctx = {
           pairStats: get().pairStats,
           currentMatchIndex,
@@ -605,6 +692,9 @@ export const useMatchStore = create<MatchStore>()(
           weights: DEFAULT_WEIGHTS,
           idleMap,
           maxIdle,
+          levelCounts,
+          matchesMap,
+          maxMatches,
         };
         const quartets = combinationsOfFour(eligible);
         // Evaluate each quartet best split
@@ -674,19 +764,30 @@ export const useMatchStore = create<MatchStore>()(
             });
           }
         }
-        // Greedy selection of disjoint highest scoring matches
+        // Greedy-but-randomized selection of disjoint highest scoring matches.
+        // We always consider the best candidates first, but pick randomly
+        // from the top slice on each iteration so that repeated calls can
+        // yield different, yet still high-quality, suggestions.
         candidates.sort((a, b) => b.score - a.score);
         const used = new Set<string>();
         const results: GeneratedMatchResult[] = [];
-        for (const c of candidates) {
-          if (results.length >= groups) break;
-          if (c.players.some((p) => used.has(p.id!))) continue;
-          c.players.forEach((p) => used.add(p.id!));
+        const TOP_SLICE = 6; // how many top candidates to sample from per group
+
+        while (results.length < groups) {
+          const available = candidates.filter(
+            (c) => !c.players.some((p) => used.has(p.id!))
+          );
+          if (!available.length) break;
+
+          const slice = available.slice(0, Math.min(TOP_SLICE, available.length));
+          const chosen = slice[Math.floor(Math.random() * slice.length)];
+
+          chosen.players.forEach((p) => used.add(p.id!));
           results.push({
-            teams: c.teams,
+            teams: chosen.teams,
             meta: {
-              score: c.score,
-              components: c.components,
+              score: chosen.score,
+              components: chosen.components,
               rationale: "Disjoint suggestion",
             },
           });

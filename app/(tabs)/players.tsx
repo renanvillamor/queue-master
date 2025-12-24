@@ -157,6 +157,34 @@ export default function PlayersScreen() {
   const initialRef: any = null;
   const bottomSheetRef = useRef(initialRef);
 
+  // Helper to update a single player's boolean flag and optionally update selected state
+  const updatePlayerFlag = (
+    player: Player,
+    flag: keyof Player,
+    value: any,
+    updateSelected = true
+  ) => {
+    const updated = { ...player, [flag]: value } as Player;
+    usePlayerStore.getState().updatePlayer(updated);
+    if (updateSelected && selectedPlayer?.id === player.id) {
+      setSelectedPlayer(updated);
+    }
+  };
+
+  // Bulk update for selected players
+  const updatePlayersFlagBulk = (
+    playersToUpdate: Player[],
+    flag: keyof Player,
+    value: any
+  ) => {
+    playersToUpdate.forEach((p) => {
+      const updated = { ...p, [flag]: value } as Player;
+      usePlayerStore.getState().updatePlayer(updated);
+    });
+    // reflect changes in selectedPlayers local state
+    setSelectedPlayers((prev) => prev.map((p) => ({ ...p, [flag]: value })));
+  };
+
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyPlayer, setHistoryPlayer] = useState<Player | undefined>(
     undefined
@@ -231,18 +259,15 @@ export default function PlayersScreen() {
         switchValue: selectedPlayer?.idle ?? false,
         onSwitchChange: (value: boolean) => {
           if (selectedPlayer) {
-            const updatedPlayer = { ...selectedPlayer, idle: value };
-            setSelectedPlayer(updatedPlayer);
-            usePlayerStore.getState().updatePlayer(updatedPlayer);
-            // Inform user about effect of idle toggle
+            updatePlayerFlag(selectedPlayer, "idle", value);
             if (value) {
               showSnackbar(
-                `Player ${updatedPlayer.name} marked idle — excluded from auto-pairing and queueing`,
+                `Player ${selectedPlayer.name} marked idle — excluded from auto-pairing and queueing`,
                 "info"
               );
             } else {
               showSnackbar(
-                `Player ${updatedPlayer.name} removed from idle — included in auto-pairing and queueable`,
+                `Player ${selectedPlayer.name} removed from idle — included in auto-pairing and queueable`,
                 "success"
               );
             }
@@ -257,9 +282,7 @@ export default function PlayersScreen() {
         switchValue: selectedPlayer?.nonPaying ?? false,
         onSwitchChange: (value: boolean) => {
           if (selectedPlayer) {
-            const updatedPlayer = { ...selectedPlayer, nonPaying: value };
-            setSelectedPlayer(updatedPlayer);
-            usePlayerStore.getState().updatePlayer(updatedPlayer);
+            updatePlayerFlag(selectedPlayer, "nonPaying", value);
           }
         },
       });
@@ -326,6 +349,42 @@ export default function PlayersScreen() {
     ) {
       actions.push({ label: "Add to Queue", value: "queue" });
     }
+
+    // Multi-select switches for Idle and Non-paying (use helper to avoid duplication)
+    const allIdle = updatedSelectedPlayers.every((p) => p.idle);
+    actions.push({
+      label: "Idle",
+      value: "idle",
+      isSwitch: true,
+      switchValue: allIdle,
+      onSwitchChange: (value: boolean) => {
+        updatePlayersFlagBulk(updatedSelectedPlayers, "idle", value);
+        showSnackbar(
+          `${updatedSelectedPlayers.length} player(s) marked ${
+            value ? "idle" : "active"
+          }`,
+          "success"
+        );
+      },
+    });
+
+    const allNonPaying = updatedSelectedPlayers.every((p) => p.nonPaying);
+    actions.push({
+      label: "Non-paying",
+      value: "non-paying",
+      isSwitch: true,
+      switchValue: allNonPaying,
+      onSwitchChange: (value: boolean) => {
+        updatePlayersFlagBulk(updatedSelectedPlayers, "nonPaying", value);
+        showSnackbar(
+          `${updatedSelectedPlayers.length} player(s) marked ${
+            value ? "non-paying" : "paying"
+          }`,
+          "success"
+        );
+      },
+    });
+
     actions.push({ label: "Remove", value: "remove" });
     setActions(actions);
     setMultiSelectActionMode(true);
@@ -462,13 +521,10 @@ export default function PlayersScreen() {
           break;
         }
         case "remove":
-          selectedPlayers.forEach((player) => {
-            removePlayer(player);
-          });
-          showSnackbar(
-            `Removed ${selectedPlayers.length} player(s)`,
-            "success"
-          );
+          // Open confirmation modal for multi-select delete instead of immediate removal
+          onRemovePlayer();
+          // close bottom sheet where actions were selected
+          bottomSheetRef.current?.close();
           break;
         default:
           break;

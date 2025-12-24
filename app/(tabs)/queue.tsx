@@ -433,7 +433,7 @@ export default function QueueScreen() {
               )}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="py-0 px-2 min-h-10 h-10"
+              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
             />
           ) : (
@@ -446,7 +446,7 @@ export default function QueueScreen() {
               }}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="py-0 px-2 min-h-10 h-10"
+              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
             />
           )
@@ -464,7 +464,7 @@ export default function QueueScreen() {
             }}
             titleStyle={styles.listItemTitle}
             titleNumberOfLines={1}
-            className="py-0 px-2 min-h-10 h-10"
+            className="px-2 min-h-12 h-12"
             contentStyle={styles.listItemContent}
           />
         ))}
