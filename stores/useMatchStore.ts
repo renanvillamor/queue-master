@@ -238,9 +238,7 @@ function evaluateMatchSplit(
   let beginnerGroupBonus = 0;
   const totalBeginners = ctx.levelCounts["Beginner"] ?? 0;
   if (totalBeginners >= 4) {
-    const allBeginners = quartetPlayers.every(
-      (p) => p.level === "Beginner"
-    );
+    const allBeginners = quartetPlayers.every((p) => p.level === "Beginner");
     if (allBeginners) {
       beginnerGroupBonus = ctx.weights.beginnerGroup;
     }
@@ -779,7 +777,10 @@ export const useMatchStore = create<MatchStore>()(
           );
           if (!available.length) break;
 
-          const slice = available.slice(0, Math.min(TOP_SLICE, available.length));
+          const slice = available.slice(
+            0,
+            Math.min(TOP_SLICE, available.length)
+          );
           const chosen = slice[Math.floor(Math.random() * slice.length)];
 
           chosen.players.forEach((p) => used.add(p.id!));
