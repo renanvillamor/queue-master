@@ -23,22 +23,14 @@ import {
 import moment from "moment";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import {
-  Avatar,
-  FAB,
-  IconButton,
-  List,
-  Searchbar,
-  Switch,
-  Text,
-} from "react-native-paper";
+import { FAB, IconButton, List, Searchbar, Text } from "react-native-paper";
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import MatchSuggestionModal from "../components/modals/match-suggestion-modal";
 import SelectModal from "../components/modals/select-modal";
+import PlayerAction from "../components/player/player-action";
 import PlayerForm from "../components/player/player-form";
 import PlayerHistoryModal from "../components/player/player-history-modal";
 import SortModal from "../components/player/sort-modal";
-import BottomSheetAction from "../components/shared/bottomsheet-action";
 
 export default function PlayersScreen() {
   const styles = useStyles();
@@ -918,68 +910,21 @@ export default function PlayersScreen() {
         onCancel={() => setShowDeleteConfirm(false)}
       />
 
-      <BottomSheetAction ref={bottomSheetRef}>
-        {!multiSelectMode && selectedPlayer && (
-          <View className="flex-row items-center px-2">
-            <Avatar.Icon size={100} icon="account" color="white" />
-            <View className="ml-3">
-              <Text className="text-3xl font-bold" style={styles.whiteText}>
-                {selectedPlayer.name ?? ""}
-              </Text>
-              {selectedPlayer.level && (
-                <Text
-                  className="text-sm opacity-90 mt-1"
-                  style={styles.whiteText}
-                >
-                  Level: {selectedPlayer.level}
-                </Text>
-              )}
-            </View>
-          </View>
-        )}
-        {actions.map((p, i) =>
-          p.isSwitch ? (
-            <List.Item
-              key={i}
-              title={p.label}
-              right={() => (
-                <View style={{ justifyContent: "center", height: "100%" }}>
-                  <Switch
-                    value={p.switchValue ?? false}
-                    onValueChange={(val) =>
-                      p.onSwitchChange && p.onSwitchChange(val)
-                    }
-                    color="white"
-                  />
-                </View>
-              )}
-              titleStyle={styles.listItemTitle}
-              titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
-              contentStyle={styles.listItemContent}
-            />
-          ) : (
-            <List.Item
-              key={i}
-              title={p.label}
-              onPress={() => {
-                onSelectAction(p.value);
-                bottomSheetRef.current?.close();
-              }}
-              titleStyle={styles.listItemTitle}
-              titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
-              contentStyle={styles.listItemContent}
-            />
-          )
-        )}
-      </BottomSheetAction>
+      <PlayerAction
+        ref={bottomSheetRef}
+        actions={actions}
+        selectedPlayer={selectedPlayer}
+        multiSelectMode={multiSelectMode}
+        onSelectAction={onSelectAction}
+      />
+
       <MatchSuggestionModal
         visible={suggestions.length > 0}
         suggestions={suggestions}
         onCancel={closeSuggestions}
         onAcceptSuggestion={acceptSuggestion}
       />
+
       <PlayerHistoryModal
         visible={showHistoryModal}
         player={historyPlayer}

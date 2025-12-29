@@ -17,17 +17,10 @@ import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
 import _ from "lodash";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import {
-  Badge,
-  Button,
-  Card,
-  FAB,
-  IconButton,
-  List,
-  Switch,
-} from "react-native-paper";
+import { Badge, Button, Card, FAB, IconButton, List } from "react-native-paper";
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import SelectModal from "../components/modals/select-modal";
+import QueueAction from "../components/queue/queue-action";
 import BottomSheetAction from "../components/shared/bottomsheet-action";
 
 export default function QueueScreen() {
@@ -416,42 +409,11 @@ export default function QueueScreen() {
         />
       )}
 
-      <BottomSheetAction ref={queueActionRef}>
-        {queueActions.map((p, i) =>
-          p.isSwitch ? (
-            <List.Item
-              key={i}
-              title={p.label}
-              right={() => (
-                <Switch
-                  value={p.switchValue ?? false}
-                  onValueChange={(val) =>
-                    p.onSwitchChange && p.onSwitchChange(val)
-                  }
-                  color="white"
-                />
-              )}
-              titleStyle={styles.listItemTitle}
-              titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
-              contentStyle={styles.listItemContent}
-            />
-          ) : (
-            <List.Item
-              key={i}
-              title={p.label}
-              onPress={() => {
-                onQueueAction(p.value);
-                queueActionRef.current?.close();
-              }}
-              titleStyle={styles.listItemTitle}
-              titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
-              contentStyle={styles.listItemContent}
-            />
-          )
-        )}
-      </BottomSheetAction>
+      <QueueAction
+        ref={queueActionRef}
+        actions={queueActions}
+        onSelectAction={onQueueAction}
+      />
 
       <BottomSheetAction ref={playerActionRef}>
         {playerActions.map((p, i) => (

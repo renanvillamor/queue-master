@@ -298,6 +298,16 @@ export default function CourtScreen() {
           teams: selectedCourt.teams ?? [],
           isActive: true,
         });
+        // Ensure all players on this court are no longer marked as PLAYING
+        // since they are being moved back to the queue.
+        (selectedCourt.teams ?? []).forEach((team) => {
+          team.players.forEach((player) => {
+            updatePlayer({
+              ...player,
+              status: PLAYER_STATUS.QUEUED as PlayerStatus,
+            });
+          });
+        });
         resetCourt(selectedCourt.id!);
         setSelectedCourt(undefined);
         showSnackbar("Court teams moved back to queue", "success");
