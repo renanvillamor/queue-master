@@ -1,6 +1,6 @@
 import { OptionItem } from "@/models/OptionItem";
 import React, { forwardRef, useImperativeHandle, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { List, Switch } from "react-native-paper";
 import BottomSheetAction from "../shared/bottomsheet-action";
 
@@ -27,20 +27,19 @@ const QueueAction = forwardRef<any, QueueActionProps>(
               key={i}
               title={p.label}
               right={() => (
-                <View style={{ justifyContent: "center", height: "100%" }}>
-                  <Switch
-                    value={p.switchValue ?? false}
-                    onValueChange={(val) =>
-                      p.onSwitchChange && p.onSwitchChange(val)
-                    }
-                    color="white"
-                  />
-                </View>
+                <Switch
+                  value={p.switchValue ?? false}
+                  onValueChange={(val) =>
+                    p.onSwitchChange && p.onSwitchChange(val)
+                  }
+                  color="white"
+                  className="h-8"
+                />
               )}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
+              className="py-0"
             />
           ) : (
             <List.Item
@@ -52,8 +51,8 @@ const QueueAction = forwardRef<any, QueueActionProps>(
               }}
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
-              className="px-2 min-h-12 h-12"
               contentStyle={styles.listItemContent}
+              className="py-0"
             />
           )
         )}
@@ -69,11 +68,10 @@ const useStyles = () =>
     listItemTitle: {
       color: "white",
       paddingLeft: 8,
-      lineHeight: 16,
     },
     listItemContent: {
       paddingVertical: 0,
-      minHeight: 40,
-      height: 40,
+      minHeight: 30,
+      height: 30,
     },
   });

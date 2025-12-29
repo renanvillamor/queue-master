@@ -1,18 +1,8 @@
 import { OptionItem } from "@/models/OptionItem";
-import {
-  BottomSheetBackdrop,
-  BottomSheetModal,
-  BottomSheetView,
-} from "@gorhom/bottom-sheet";
-import React, {
-  forwardRef,
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-} from "react";
+import React, { forwardRef, useImperativeHandle, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { List } from "react-native-paper";
+import BottomSheetAction from "../shared/bottomsheet-action";
 
 interface BottomSheetActionProps {
   actions: OptionItem[];
@@ -20,67 +10,47 @@ interface BottomSheetActionProps {
 }
 
 const CourtAction = forwardRef<any, BottomSheetActionProps>(
-  ({ actions, onSelect, ...props }, ref) => {
-    const initialRef: any = null;
-    const bottomSheetRef = useRef<BottomSheetModal>(initialRef);
-
-    const snapPoints = useMemo(() => ["35%"], []);
-
-    const open = () => {
-      bottomSheetRef.current?.present();
-    };
-
-    const close = () => {
-      bottomSheetRef.current?.close();
-    };
+  ({ actions, onSelect }, ref) => {
+    const styles = useStyles();
+    const sheetRef = useRef<any>(null);
 
     useImperativeHandle(ref, () => ({
-      open,
+      open: () => sheetRef.current?.open?.(),
+      close: () => sheetRef.current?.close?.(),
     }));
 
-    const renderBackdrop = useCallback(
-      (props: any) => <BottomSheetBackdrop {...props} />,
-      []
-    );
-
     return (
-      <BottomSheetModal
-        ref={bottomSheetRef}
-        backgroundStyle={{ backgroundColor: "#0077b6" }}
-        index={1}
-        snapPoints={snapPoints}
-        {...props}
-        enablePanDownToClose={true}
-        backdropComponent={renderBackdrop}
-      >
-        <BottomSheetView>
-          {actions.map((p, i) => (
-            <List.Item
-              key={i}
-              title={p.label}
-              onPress={() => {
-                onSelect(p.value);
-                close();
-              }}
-              titleStyle={{ color: "white", paddingLeft: 10 }}
-            />
-          ))}
-        </BottomSheetView>
-      </BottomSheetModal>
+      <BottomSheetAction ref={sheetRef}>
+        {actions.map((p, i) => (
+          <List.Item
+            key={i}
+            title={p.label}
+            onPress={() => {
+              onSelect(p.value);
+              sheetRef.current?.close?.();
+            }}
+            titleStyle={styles.listItemTitle}
+            titleNumberOfLines={1}
+            contentStyle={styles.listItemContent}
+            className="py-0"
+          />
+        ))}
+      </BottomSheetAction>
     );
   }
 );
 
 export default CourtAction;
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "grey",
-  },
-  contentContainer: {
-    flex: 1,
-    padding: 40,
-    alignItems: "center",
-  },
-});
+const useStyles = () =>
+  StyleSheet.create({
+    listItemTitle: {
+      color: "white",
+      paddingLeft: 8,
+    },
+    listItemContent: {
+      paddingVertical: 0,
+      minHeight: 30,
+      height: 30,
+    },
+  });

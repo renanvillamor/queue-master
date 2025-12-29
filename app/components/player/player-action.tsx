@@ -60,6 +60,7 @@ const PlayerAction = forwardRef<any, PlayerActionProps>(
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
               contentStyle={styles.listItemContent}
+              className="py-0"
             />
           ) : (
             <List.Item
@@ -72,6 +73,7 @@ const PlayerAction = forwardRef<any, PlayerActionProps>(
               titleStyle={styles.listItemTitle}
               titleNumberOfLines={1}
               contentStyle={styles.listItemContent}
+              className="py-0"
             />
           )
         )}
