@@ -16,15 +16,14 @@ import useSnackbarStore from "@/stores/useSnackbarStore";
 import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
 import _ from "lodash";
 import { useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Badge, Button, Card, FAB, IconButton, List } from "react-native-paper";
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import SelectModal from "../components/modals/select-modal";
 import QueueAction from "../components/queue/queue-action";
-import BottomSheetAction from "../components/shared/bottomsheet-action";
+import QueuePlayerAction from "../components/queue/queue-player-action";
 
 export default function QueueScreen() {
-  const styles = useStyles();
   const [selectedQueue, setSelectedQueue] = useState<Queue>();
   const [showNoCourtConfirm, setShowNoCourtConfirm] = useState(false);
 
@@ -415,22 +414,14 @@ export default function QueueScreen() {
         onSelectAction={onQueueAction}
       />
 
-      <BottomSheetAction ref={playerActionRef}>
-        {playerActions.map((p, i) => (
-          <List.Item
-            key={i}
-            title={p.label}
-            onPress={() => {
-              onPlayerAction(p.value);
-              playerActionRef.current?.close();
-            }}
-            titleStyle={styles.listItemTitle}
-            titleNumberOfLines={1}
-            className="px-2 min-h-12 h-12"
-            contentStyle={styles.listItemContent}
-          />
-        ))}
-      </BottomSheetAction>
+      <QueuePlayerAction
+        ref={playerActionRef}
+        actions={playerActions}
+        onPlayerAction={(action: string) => {
+          onPlayerAction(action);
+          playerActionRef.current?.close();
+        }}
+      />
 
       <ConfirmationModal
         visible={showNoCourtConfirm}
@@ -492,17 +483,3 @@ export default function QueueScreen() {
     </View>
   );
 }
-
-const useStyles = () =>
-  StyleSheet.create({
-    listItemTitle: {
-      color: "white",
-      paddingLeft: 8,
-      lineHeight: 16,
-    },
-    listItemContent: {
-      paddingVertical: 0,
-      minHeight: 40,
-      height: 40,
-    },
-  });

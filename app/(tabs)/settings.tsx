@@ -21,6 +21,7 @@ import {
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import DonationModal from "../components/modals/donation-modal";
 import ScoreboardModal from "../components/modals/scoreboard-modal";
+import HelpModal from "../components/settings/help-modal";
 import TeamModal from "../components/settings/team-modal";
 
 export default function SettingsScreen() {
@@ -52,6 +53,7 @@ export default function SettingsScreen() {
 
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showDonationModal, setShowDonationModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
 
   const showTeamManagement = () => setShowTeamModal(true);
 
@@ -91,7 +93,7 @@ export default function SettingsScreen() {
     setShowConfirm(false);
   };
 
-  const settings = () => {};
+  const openHelp = () => setShowHelpModal(true);
 
   const buyMeACoffee = () => {
     setShowDonationModal(true);
@@ -272,12 +274,13 @@ export default function SettingsScreen() {
         <View className="flex-row gap-5 mx-5 mt-10 justify-center">
           <Card className="flex-1 items-center" onPress={showTeamManagement}>
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <Ionicons
-                name="people"
-                size={32}
-                color={colors.onSurfaceVariant}
-                className="mb-1"
-              />
+              <View className="mb-1">
+                <Ionicons
+                  name="people"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
@@ -291,11 +294,13 @@ export default function SettingsScreen() {
             onPress={() => setShowScoreboard(true)}
           >
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <Icon
-                source="chart-bar"
-                size={32}
-                color={colors.onSurfaceVariant}
-              />
+              <View className="mb-1">
+                <Icon
+                  source="chart-bar"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
@@ -308,12 +313,13 @@ export default function SettingsScreen() {
         <View className="flex-row gap-5 mx-5 mt-5 justify-center">
           <Card className="flex-1 items-center opacity-50 bg-gray-200">
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <FontAwesome
-                name="handshake-o"
-                size={32}
-                color={colors.onSurfaceVariant}
-                className="mb-1"
-              />
+              <View className="mb-1">
+                <FontAwesome
+                  name="handshake-o"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
@@ -324,12 +330,13 @@ export default function SettingsScreen() {
           </Card>
           <Card className="flex-1 items-center" onPress={handleNewSession}>
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <Ionicons
-                name="refresh"
-                size={32}
-                color={colors.onSurfaceVariant}
-                className="mb-1"
-              />
+              <View className="mb-1">
+                <Ionicons
+                  name="refresh"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
@@ -340,22 +347,20 @@ export default function SettingsScreen() {
           </Card>
         </View>
         <View className="flex-row gap-5 mx-5 mt-5 justify-center">
-          <Card
-            className="flex-1 items-center opacity-50 bg-gray-200"
-            onPress={settings}
-          >
+          <Card className="flex-1 items-center opacity-50 bg-gray-200">
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <FontAwesome
-                name="gear"
-                size={32}
-                color={colors.onSurfaceVariant}
-                className="mb-1"
-              />
+              <View className="mb-1">
+                <FontAwesome
+                  name="question-circle-o"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
               >
-                Settings
+                Help
               </Text>
             </Card.Content>
           </Card>
@@ -364,15 +369,17 @@ export default function SettingsScreen() {
             onPress={buyMeACoffee}
           >
             <Card.Content className="flex flex-col justify-center items-center h-24">
-              <FontAwesome6
-                name="hand-holding-heart"
-                size={32}
-                color={colors.onSurfaceVariant}
-                className="mb-1"
-              />
+              <View className="mb-1">
+                <FontAwesome6
+                  name="hand-holding-heart"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
               <Text
                 variant="labelSmall"
                 className="w-full text-center text-gray-400"
+                numberOfLines={1}
               >
                 Buy me a Coffee
               </Text>
@@ -402,6 +409,10 @@ export default function SettingsScreen() {
       <DonationModal
         visible={showDonationModal}
         onDismiss={() => setShowDonationModal(false)}
+      />
+      <HelpModal
+        visible={showHelpModal}
+        onDismiss={() => setShowHelpModal(false)}
       />
     </View>
   );
