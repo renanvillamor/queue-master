@@ -1,6 +1,7 @@
-import React, { useEffect } from "react";
+import { useOrientation } from "@/hooks/useOrientation";
+import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import {
   Button,
   Modal,
@@ -33,6 +34,7 @@ function PlayerForm({
   player,
   onSubmit: onFormSubmit,
 }: PlayerFormProps) {
+  const { isLandscape } = useOrientation();
   const {
     control,
     handleSubmit,
@@ -45,6 +47,21 @@ function PlayerForm({
     },
     mode: "onChange",
   });
+
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboardOffset(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboardOffset(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   // Update form when player or mode changes
   useEffect(() => {
@@ -79,7 +96,11 @@ function PlayerForm({
       <Modal
         visible={show}
         onDismiss={onDismiss}
-        contentContainerStyle={styles.modal}
+        contentContainerStyle={[
+          styles.modal,
+          isLandscape && styles.landscapeModal,
+          { marginBottom: keyboardOffset },
+        ]}
       >
         <View className="flex gap-4">
           <Controller
@@ -144,10 +165,12 @@ export default React.memo(PlayerForm, (prevProps, nextProps) => {
 const styles = StyleSheet.create({
   modal: {
     width: "90%",
-    height: "50%",
     padding: 20,
     backgroundColor: "whitesmoke",
     alignSelf: "center",
     borderRadius: 10,
+  },
+  landscapeModal: {
+    width: "50%",
   },
 });

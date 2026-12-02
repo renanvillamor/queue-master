@@ -12,6 +12,13 @@ export const PASTEL_COLORS = [
 ];
 
 export const LEVELS = ["Beginner", "Intermediate", "Advanced", "Pro"];
+export const LEVEL_VALUE: Record<string, number> = {
+  Beginner: 0,
+  Intermediate: 1,
+  Advanced: 2,
+  Pro: 3,
+};
+export const SUGGESTION_PRIORITY_THRESHOLD_MINUTES = 15;
 // export const LEVELS = ["Bobo", "Pina-M", "Humble-giro"];
 export const PLAYER_STATUS = {
   WAITING: "Waiting",
@@ -38,3 +45,8 @@ export type PlayerStatus = "Waiting" | "Queued" | "Playing";
 export const COURT_PREFIX = "Court";
 export const QUEUE_PREFIX = "Queue";
 export const DEFAULT_PLAYER_STATUS = PLAYER_STATUS.WAITING;
+
+// GitHub repository used for the App Version / Update tiles in Settings.
+// Releases must be publicly readable (public repo) for the app to fetch them.
+export const GITHUB_OWNER = "renanvillamor";
+export const GITHUB_REPO = "queue-master";

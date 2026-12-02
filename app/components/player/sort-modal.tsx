@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useOrientation } from "@/hooks/useOrientation";
+import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import {
   Button,
@@ -26,6 +27,12 @@ const SortModal: React.FC<SortModalProps> = ({
 }) => {
   const [selectedField, setSelectedField] = useState(defaultField);
   const [ascending, setAscending] = useState(defaultAscending);
+  const { isLandscape } = useOrientation();
+
+  useEffect(() => {
+    setSelectedField(defaultField);
+    setAscending(defaultAscending);
+  }, [defaultField, defaultAscending]);
 
   const handleSave = () => {
     onSave(selectedField, ascending);
@@ -44,7 +51,10 @@ const SortModal: React.FC<SortModalProps> = ({
         onDismiss={handleCancel}
         contentContainerStyle={{}}
       >
-        <View className="w-[90%] p-5 bg-slate-50 self-center rounded-lg">
+        <View
+          className="p-5 bg-slate-50 self-center rounded-lg"
+          style={{ width: isLandscape ? "50%" : "90%" }}
+        >
           <View className="flex-row items-center justify-end">
             <Text className="mr-2">Ascending</Text>
             <Switch value={ascending} onValueChange={setAscending} />

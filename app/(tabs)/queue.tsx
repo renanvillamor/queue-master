@@ -5,13 +5,16 @@ import {
   TEAM_COLORS,
 } from "@/app.constants";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { useOrientation } from "@/hooks/useOrientation";
 import { Player } from "@/models/Player";
 import { Queue } from "@/models/Queue";
 import { getOpenTeams } from "@/shared/utils";
 import useCourtStore from "@/stores/useCourtStore";
 import useGenericModalStore from "@/stores/useGenericModalStore";
+import { useMatchStore } from "@/stores/useMatchStore";
 import usePlayerStore from "@/stores/usePlayerStore";
 import useQueueStore from "@/stores/useQueueStore";
+import useSettingsStore from "@/stores/useSettingsStore";
 import useSnackbarStore from "@/stores/useSnackbarStore";
 import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
 import _ from "lodash";
@@ -20,6 +23,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Badge, Button, Card, FAB, IconButton, List } from "react-native-paper";
 import ConfirmationModal from "../components/modals/confirmation-modal";
 import SelectModal from "../components/modals/select-modal";
+import PlayerHistoryModal from "../components/player/player-history-modal";
 import QueueAction from "../components/queue/queue-action";
 import QueuePlayerAction from "../components/queue/queue-player-action";
 
@@ -36,9 +40,12 @@ export default function QueueScreen() {
   const [swapCandidates, setSwapCandidates] = useState<Player[]>([]);
   const [showRemovePlayerConfirm, setShowRemovePlayerConfirm] = useState(false);
 
+  const matches = useMatchStore((x) => x.matches);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+
   const showSnackbar = useSnackbarStore((x) => x.showSnackbar);
   const toggleSelectModal = useGenericModalStore(
-    (state) => state.toggleSelectModal
+    (state) => state.toggleSelectModal,
   );
 
   const queues = useQueueStore((x) => x.queues);
@@ -59,7 +66,7 @@ export default function QueueScreen() {
   const selectCourt = (queue: Queue) => {
     const availableCourts = courts.filter(
       (court) =>
-        court.teams && court.teams.some((team) => team.players.length === 0)
+        court.teams && court.teams.some((team) => team.players.length === 0),
     );
 
     if (courts.length === 0) {
@@ -158,6 +165,7 @@ export default function QueueScreen() {
 
   const playerActions = [
     { label: "Change Team", value: "change-team" },
+    { label: "View Match History", value: "view-match-history" },
     { label: "Remove Player", value: "remove-player" },
   ];
 
@@ -199,6 +207,8 @@ export default function QueueScreen() {
   const onPlayerAction = (action: string) => {
     if (action === "change-team") {
       changeTeam();
+    } else if (action === "view-match-history") {
+      setShowHistoryModal(true);
     } else if (action === "remove-player") {
       removePlayer();
     }
@@ -215,10 +225,10 @@ export default function QueueScreen() {
       } else {
         // No open teams, allow swap with opposing team
         const currentTeam = selectedQueue.teams?.find((t) =>
-          t.players.some((p) => p.id === selectedPlayer.id)
+          t.players.some((p) => p.id === selectedPlayer.id),
         );
         const opposingTeam = selectedQueue.teams?.find(
-          (t) => t !== currentTeam
+          (t) => t !== currentTeam,
         );
         if (opposingTeam && opposingTeam.players.length > 0) {
           setSwapCandidates(opposingTeam.players);
@@ -241,14 +251,14 @@ export default function QueueScreen() {
   const swapPlayersBetweenTeams = (
     queue: Queue,
     playerA: Player,
-    playerB: Player
+    playerB: Player,
   ) => {
     useQueueStore
       .getState()
       .swapPlayersBetweenTeams(
         queue.id as string,
         playerA.id as string,
-        playerB.id as string
+        playerB.id as string,
       );
     updatePlayer({ ...playerA, status: PLAYER_STATUS.QUEUED as PlayerStatus });
     updatePlayer({ ...playerB, status: PLAYER_STATUS.QUEUED as PlayerStatus });
@@ -264,7 +274,7 @@ export default function QueueScreen() {
         .getState()
         .removePlayerFromQueue(
           selectedQueue?.id as string,
-          selectedPlayer.id as string
+          selectedPlayer.id as string,
         );
       updatePlayer({
         ...selectedPlayer,
@@ -276,109 +286,129 @@ export default function QueueScreen() {
   };
 
   const { colors } = useAppTheme();
+  const { isLandscape } = useOrientation();
+  const columnsPerRow = useSettingsStore((x) => x.columnsPerRow);
 
   return (
-    <View className="p-8 pt-20 h-full bg-white">
+    <View className="p-8 h-full bg-white">
       {queues && queues.filter((q) => q.isActive).length > 0 && (
-        <ScrollView>
+        <ScrollView
+          contentContainerStyle={
+            isLandscape ? { flexDirection: "row", flexWrap: "wrap" } : undefined
+          }
+        >
           {queues
             .filter((q) => q.isActive)
             .map((q, i) => (
-              <Card
+              <View
                 key={i}
-                className="mb-4"
-                contentStyle={{
-                  // backgroundColor: colors[i],
-                  padding: 8,
-                  borderRadius: 5,
-                }}
+                style={[
+                  isLandscape
+                    ? {
+                        width: `${100 / columnsPerRow}%` as `${number}%`,
+                        paddingHorizontal: 4,
+                      }
+                    : {},
+                ]}
               >
-                <Card.Title
-                  title={q.name}
-                  left={() => (
-                    <View className="relative w-10 h-10">
-                      <FontAwesome6
-                        name="cubes-stacked"
-                        size={40}
-                        color={colors.brandPrimary}
-                      />
-                      {q.autoStart && (
-                        <Badge
-                          className="absolute -top-0.5 -right-0.5 font-bold"
-                          style={{
-                            backgroundColor: "#ffb703",
-                            color: "#023047",
-                          }}
-                          size={16}
-                        >
-                          A
-                        </Badge>
-                      )}
-                    </View>
-                  )}
-                  right={(props) => (
-                    <IconButton
-                      {...props}
-                      icon="dots-vertical"
-                      onPress={() => {
-                        setSelectedQueue(q);
-                        queueActionRef.current?.open();
-                      }}
-                    />
-                  )}
-                  titleVariant="titleLarge"
-                ></Card.Title>
-                <Card.Content className="flex flex-row gap-2">
-                  {q.teams?.length &&
-                    q.teams.map((t, ti) =>
-                      t.players.length > 0 ? (
-                        <List.Section key={`${i}-${ti}`} className="w-1/2">
-                          {t.players.map((p, pi) => (
-                            <List.Item
-                              key={`${ti}-${pi}`}
-                              title={p.name}
-                              left={(props) => (
-                                <List.Icon
-                                  {...props}
-                                  icon={({ size, color }) => {
-                                    const teamColor =
-                                      TEAM_COLORS?.[ti] || color;
-                                    return (
-                                      <FontAwesome5
-                                        name="user-alt"
-                                        size={size}
-                                        color={teamColor}
-                                      />
-                                    );
-                                  }}
-                                />
-                              )}
-                              onPress={() => showPlayerActions(q, p)}
-                            />
-                          ))}
-                        </List.Section>
-                      ) : null
+                <Card
+                  className="mb-4"
+                  contentStyle={{
+                    // backgroundColor: colors[i],
+                    padding: 8,
+                    borderRadius: 5,
+                  }}
+                >
+                  <Card.Title
+                    title={q.name}
+                    left={() => (
+                      <View className="relative w-10 h-10">
+                        <FontAwesome6
+                          name="cubes-stacked"
+                          size={40}
+                          color={colors.brandPrimary}
+                        />
+                        {q.autoStart && (
+                          <Badge
+                            className="absolute -top-0.5 -right-0.5 font-bold"
+                            style={{
+                              backgroundColor: "#ffb703",
+                              color: "#023047",
+                            }}
+                            size={16}
+                          >
+                            A
+                          </Badge>
+                        )}
+                      </View>
                     )}
-
-                  {/* Show this only when both teams have no players */}
-                  {q.teams?.every((t) => t.players.length === 0) && (
-                    <View className="flex-row justify-center align-center py-5">
-                      <Text>No players available in this queue.</Text>
-                    </View>
-                  )}
-                </Card.Content>
-                <Card.Actions>
-                  <Button
-                    mode="contained"
-                    className="w-full"
-                    disabled={!q.teams?.every((x) => x.players.length > 0)}
-                    onPress={() => selectCourt(q)}
-                    uppercase
+                    right={(props) => (
+                      <IconButton
+                        {...props}
+                        icon="dots-vertical"
+                        onPress={() => {
+                          setSelectedQueue(q);
+                          queueActionRef.current?.open();
+                        }}
+                      />
+                    )}
+                    titleVariant="titleLarge"
+                  ></Card.Title>
+                  <Card.Content
+                    className="flex flex-row gap-2"
+                    style={{ minHeight: 120 }}
                   >
-                    Move to court
-                  </Button>
-                </Card.Actions>
-              </Card>
+                    {q.teams?.length &&
+                      q.teams.map((t, ti) =>
+                        t.players.length > 0 ? (
+                          <List.Section key={`${i}-${ti}`} className="w-1/2">
+                            {t.players.map((p, pi) => (
+                              <List.Item
+                                key={`${ti}-${pi}`}
+                                title={p.name}
+                                left={(props) => (
+                                  <List.Icon
+                                    {...props}
+                                    icon={({ size, color }) => {
+                                      const teamColor =
+                                        TEAM_COLORS?.[ti] || color;
+                                      return (
+                                        <FontAwesome5
+                                          name="user-alt"
+                                          size={size}
+                                          color={teamColor}
+                                        />
+                                      );
+                                    }}
+                                  />
+                                )}
+                                onPress={() => showPlayerActions(q, p)}
+                              />
+                            ))}
+                          </List.Section>
+                        ) : null,
+                      )}
+
+                    {/* Show this only when both teams have no players */}
+                    {q.teams?.every((t) => t.players.length === 0) && (
+                      <View className="flex-row justify-center align-center py-5">
+                        <Text>No players available in this queue.</Text>
+                      </View>
+                    )}
+                  </Card.Content>
+                  <Card.Actions>
+                    <Button
+                      mode="contained"
+                      className="w-full"
+                      disabled={!q.teams?.every((x) => x.players.length > 0)}
+                      onPress={() => selectCourt(q)}
+                      uppercase
+                    >
+                      Move to court
+                    </Button>
+                  </Card.Actions>
+                </Card>
+              </View>
             ))}
         </ScrollView>
       )}
@@ -400,7 +430,7 @@ export default function QueueScreen() {
             .filter(
               (court) =>
                 court.teams &&
-                court.teams.some((team) => team.players.length === 0)
+                court.teams.some((team) => team.players.length === 0),
             )
             .map((x) => ({ label: x.name, value: x.id! }))}
           saveButtonText="Start"
@@ -444,7 +474,7 @@ export default function QueueScreen() {
             saveButtonText="Move"
             onSave={(selectedTeamName: string) => {
               const team = selectedQueue.teams?.find(
-                (t) => t.name === selectedTeamName
+                (t) => t.name === selectedTeamName,
               );
               if (team) movePlayerToTeam(selectedQueue, selectedPlayer, team);
               setSelectedPlayer(null);
@@ -478,6 +508,19 @@ export default function QueueScreen() {
           cancelText="No"
           onConfirm={handleRemovePlayerConfirmed}
           onCancel={() => setShowRemovePlayerConfirm(false)}
+        />
+      )}
+
+      {showHistoryModal && selectedPlayer && (
+        <PlayerHistoryModal
+          visible={showHistoryModal}
+          player={selectedPlayer}
+          matches={matches.filter((m) =>
+            m.teams.some((t) =>
+              t.players.some((p) => p.id === selectedPlayer.id),
+            ),
+          )}
+          onClose={() => setShowHistoryModal(false)}
         />
       )}
     </View>

@@ -1,3 +1,4 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import { OptionItem } from "@/models/OptionItem";
 import useGenericModalStore from "@/stores/useGenericModalStore";
 import { useState } from "react";
@@ -26,18 +27,19 @@ function SelectModal({
   onCancel,
 }: SelectModalOptions) {
   const styles = useStyles();
+  const { isLandscape } = useOrientation();
   const [selected, setSelected] = useState(
     defaultSelected !== undefined
       ? defaultSelected
       : data.length > 0
-      ? data[0].value
-      : ""
+        ? data[0].value
+        : "",
   );
   const showSelectModal = useGenericModalStore(
-    (state) => state.selectModalVisible
+    (state) => state.selectModalVisible,
   );
   const toggleSelectModal = useGenericModalStore(
-    (state) => state.toggleSelectModal
+    (state) => state.toggleSelectModal,
   );
 
   const save = () => {
@@ -49,7 +51,7 @@ function SelectModal({
     <Modal
       visible={typeof visible === "boolean" ? visible : showSelectModal}
       onDismiss={onCancel ? onCancel : () => toggleSelectModal(false)}
-      contentContainerStyle={styles.modal}
+      contentContainerStyle={[styles.modal, isLandscape && { width: "50%" }]}
     >
       <View className="flex gap-4">
         {title && (

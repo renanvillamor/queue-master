@@ -1,3 +1,4 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import { StyleSheet, View } from "react-native";
 import { Button, Modal, Text } from "react-native-paper";
 
@@ -21,12 +22,13 @@ function ConfirmationModal({
   onCancel,
 }: ConfirmationModalOptions) {
   const styles = useStyles();
+  const { isLandscape } = useOrientation();
 
   return (
     <Modal
       visible={visible}
       onDismiss={onCancel}
-      contentContainerStyle={styles.modal}
+      contentContainerStyle={[styles.modal, isLandscape && { width: "50%" }]}
     >
       <View className="flex gap-4">
         {title && (

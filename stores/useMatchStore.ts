@@ -1,10 +1,26 @@
 import { Match } from "@/models/Match";
 import { Player } from "@/models/Player";
 import { Team } from "@/models/Team";
+import {
+  GeneratedMatchResult,
+  generateStructuredSuggestions,
+  isCompatibleLevel,
+  minutesSinceLastPlayed,
+  PairStatRecord,
+  SUGGESTION_PRIORITY_THRESHOLD_MINUTES,
+} from "@/shared/matchSuggestions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { v4 as uuidv4 } from "uuid";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+
+export {
+  generateStructuredSuggestions,
+  isCompatibleLevel,
+  minutesSinceLastPlayed,
+  SUGGESTION_PRIORITY_THRESHOLD_MINUTES,
+};
+export type { GeneratedMatchResult, PairStatRecord };
 
 // --- Pairing / History Tracking Types ---
 interface PairStat {
@@ -12,17 +28,6 @@ interface PairStat {
   opposedCount: number; // times players have been opponents
   lastTeammateMatchIndex?: number; // most recent match index they were teammates
   lastOpposedMatchIndex?: number; // most recent match index they were opponents
-}
-
-interface GenerateMatchMeta {
-  score: number;
-  components: Record<string, number>;
-  rationale?: string;
-}
-
-export interface GeneratedMatchResult {
-  teams: Team[];
-  meta: GenerateMatchMeta;
 }
 
 interface MatchStore {
@@ -33,18 +38,19 @@ interface MatchStore {
     courtId: string,
     teams: Team[],
     shuttleUsed: number,
-    winnerTeamIndex?: number
+    winnerTeamIndex?: number,
   ) => void;
   resetMatches: () => void;
   getTotalShuttleUsed: () => number;
   generateNextMatch: (players: Player[]) => GeneratedMatchResult | null; // pure generation (does not persist)
   generateMatchSuggestions: (
     players: Player[],
-    limit?: number
+    limit?: number,
   ) => GeneratedMatchResult[]; // multiple suggestions
   generateDisjointMatchSuggestions: (
-    players: Player[]
+    players: Player[],
   ) => GeneratedMatchResult[]; // disjoint sets of players (one per 4 players)
+  generateStructuredSuggestions: (players: Player[]) => GeneratedMatchResult[]; // new level-aware structured suggestions
 }
 
 // Helper: stable pair key
@@ -105,12 +111,12 @@ function computeTeamPairScore(
     currentMatchIndex: number;
     maxLevelDiff: number;
     weights: typeof DEFAULT_WEIGHTS;
-  }
+  },
 ): { score: number; components: Record<string, number> } {
   const key = pairKey(p1.id!, p2.id!);
   const stats = ctx.pairStats[key];
   const levelDiff = Math.abs(
-    (LEVEL_VALUE[p1.level] ?? 0) - (LEVEL_VALUE[p2.level] ?? 0)
+    (LEVEL_VALUE[p1.level] ?? 0) - (LEVEL_VALUE[p2.level] ?? 0),
   );
   const normLevelDiff =
     ctx.maxLevelDiff === 0 ? 0 : levelDiff / ctx.maxLevelDiff;
@@ -161,7 +167,7 @@ function evaluateMatchSplit(
     // total matches played per player among all eligible players
     matchesMap: Record<string, number>;
     maxMatches: number; // maximum matches played among eligible players
-  }
+  },
 ): { score: number; components: Record<string, number> } {
   const pairA = computeTeamPairScore(teamA[0], teamA[1], ctx);
   const pairB = computeTeamPairScore(teamB[0], teamB[1], ctx);
@@ -215,7 +221,7 @@ function evaluateMatchSplit(
     idleAvgNorm =
       quartetPlayers.reduce(
         (sum, p) => sum + (ctx.idleMap[p.id!] / ctx.maxIdle || 0),
-        0
+        0,
       ) / quartetPlayers.length;
   }
 
@@ -225,7 +231,7 @@ function evaluateMatchSplit(
   if (ctx.maxMatches > 0) {
     const totalMatches = quartetPlayers.reduce(
       (sum, p) => sum + (ctx.matchesMap[p.id!] ?? 0),
-      0
+      0,
     );
     const avgMatches = totalMatches / quartetPlayers.length;
     const normAvgMatches = Math.min(avgMatches / ctx.maxMatches, 1);
@@ -346,7 +352,7 @@ export const useMatchStore = create<MatchStore>()(
       getTotalShuttleUsed: () => {
         return get().matches.reduce(
           (sum, match) => sum + (match.shuttleUsed ?? 0),
-          0
+          0,
         );
       },
       generateNextMatch: (players: Player[]): GeneratedMatchResult | null => {
@@ -463,7 +469,7 @@ export const useMatchStore = create<MatchStore>()(
             const evalResult = evaluateMatchSplit(
               teamAPlayers,
               teamBPlayers,
-              ctx
+              ctx,
             );
             if (!best || evalResult.score > best.score) {
               best = {
@@ -491,7 +497,7 @@ export const useMatchStore = create<MatchStore>()(
       },
       generateMatchSuggestions: (
         players: Player[],
-        limit: number = 3
+        limit: number = 3,
       ): GeneratedMatchResult[] => {
         const eligible = players.filter((p) => !!p.id);
         if (eligible.length < 4) return [];
@@ -591,7 +597,7 @@ export const useMatchStore = create<MatchStore>()(
             const evalResult = evaluateMatchSplit(
               teamAPlayers,
               teamBPlayers,
-              ctx
+              ctx,
             );
             all.push({
               score: evalResult.score,
@@ -612,7 +618,7 @@ export const useMatchStore = create<MatchStore>()(
               t.players
                 .map((p) => p.id)
                 .sort()
-                .join("-")
+                .join("-"),
             )
             .sort()
             .join("|");
@@ -632,7 +638,7 @@ export const useMatchStore = create<MatchStore>()(
         }));
       },
       generateDisjointMatchSuggestions: (
-        players: Player[]
+        players: Player[],
       ): GeneratedMatchResult[] => {
         const eligible = players.filter((p) => !!p.id);
         const groups = Math.floor(eligible.length / 4);
@@ -740,7 +746,7 @@ export const useMatchStore = create<MatchStore>()(
             const evalResult = evaluateMatchSplit(
               teamAPlayers,
               teamBPlayers,
-              ctx
+              ctx,
             );
             if (!bestSplit || evalResult.score > bestSplit.score) {
               bestSplit = {
@@ -773,13 +779,13 @@ export const useMatchStore = create<MatchStore>()(
 
         while (results.length < groups) {
           const available = candidates.filter(
-            (c) => !c.players.some((p) => used.has(p.id!))
+            (c) => !c.players.some((p) => used.has(p.id!)),
           );
           if (!available.length) break;
 
           const slice = available.slice(
             0,
-            Math.min(TOP_SLICE, available.length)
+            Math.min(TOP_SLICE, available.length),
           );
           const chosen = slice[Math.floor(Math.random() * slice.length)];
 
@@ -795,10 +801,15 @@ export const useMatchStore = create<MatchStore>()(
         }
         return results;
       },
+      generateStructuredSuggestions: (
+        players: Player[],
+      ): GeneratedMatchResult[] => {
+        return generateStructuredSuggestions(players, get().pairStats);
+      },
     }),
     {
       name: "match-store",
       storage: createJSONStorage(() => AsyncStorage),
-    }
-  )
+    },
+  ),
 );

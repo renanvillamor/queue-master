@@ -9,6 +9,7 @@ import React, {
   useMemo,
   useRef,
 } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface BottomSheetActionProps {
   ref?: any;
@@ -20,6 +21,7 @@ const BottomSheetAction = React.forwardRef<any, BottomSheetActionProps>(
     const initialRef: any = null;
     const bottomSheetRef = useRef<BottomSheetModal>(initialRef);
     const snapPoints = useMemo(() => ["50%"], []);
+    const { bottom: bottomInset } = useSafeAreaInsets();
 
     const open = () => {
       bottomSheetRef.current?.present();
@@ -36,7 +38,7 @@ const BottomSheetAction = React.forwardRef<any, BottomSheetActionProps>(
 
     const renderBackdrop = useCallback(
       (props: any) => <BottomSheetBackdrop {...props} />,
-      []
+      [],
     );
 
     return (
@@ -49,10 +51,12 @@ const BottomSheetAction = React.forwardRef<any, BottomSheetActionProps>(
         enablePanDownToClose={true}
         backdropComponent={renderBackdrop}
       >
-        <BottomSheetView>{children}</BottomSheetView>
+        <BottomSheetView style={{ paddingBottom: bottomInset }}>
+          {children}
+        </BottomSheetView>
       </BottomSheetModal>
     );
-  }
+  },
 );
 
 export default BottomSheetAction;

@@ -1,4 +1,5 @@
 import { PLAYER_STATUS, PlayerStatus, TEAM_COLORS } from "@/app.constants";
+import { useOrientation } from "@/hooks/useOrientation";
 import { Court } from "@/models/Court";
 import { Team } from "@/models/Team";
 import useCourtStore from "@/stores/useCourtStore";
@@ -6,6 +7,7 @@ import useGenericModalStore from "@/stores/useGenericModalStore";
 import { useMatchStore } from "@/stores/useMatchStore";
 import usePlayerStore from "@/stores/usePlayerStore";
 import useQueueStore from "@/stores/useQueueStore";
+import useSettingsStore from "@/stores/useSettingsStore";
 import useSnackbarStore from "@/stores/useSnackbarStore";
 import { FontAwesome5 } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -44,8 +46,11 @@ export default function CourtScreen() {
   const [pendingMoveCourt, setPendingMoveCourt] = useState<Court | null>(null);
   const [nextQueuePlayers, setNextQueuePlayers] = useState<string>("");
 
+  const { isLandscape } = useOrientation();
+  const columnsPerRow = useSettingsStore((x) => x.columnsPerRow);
+
   const toggleTextInputModal = useGenericModalStore(
-    (x) => x.toggleTextInputModal
+    (x) => x.toggleTextInputModal,
   );
   const showSnackbar = useSnackbarStore((x) => x.showSnackbar);
   const courts = useCourtStore((x) => x.courts);
@@ -65,7 +70,7 @@ export default function CourtScreen() {
     (court) =>
       court.teams &&
       court.teams.length > 0 &&
-      court.teams.every((team) => team.players.length === 0)
+      court.teams.every((team) => team.players.length === 0),
   );
 
   const actions = [
@@ -103,7 +108,7 @@ export default function CourtScreen() {
         q.autoStart &&
         q.teams &&
         q.teams.length > 0 &&
-        q.teams.every((team) => team.players.length === 2)
+        q.teams.every((team) => team.players.length === 2),
     );
     if (autoStartQueue) {
       // build player list string like: "Alice & Bob vs Carol & Dan"
@@ -127,13 +132,13 @@ export default function CourtScreen() {
     updateWinningPlayers(winningTeam);
     if (pendingCourt && pendingCourt.id) {
       const winnerIndex = (pendingCourt.teams ?? []).findIndex(
-        (t) => t === winningTeam
+        (t) => t === winningTeam,
       );
       matchStore.addMatch(
         pendingCourt.id,
         pendingCourt.teams ?? [],
         pendingCourt.shuttleUsed ?? 0,
-        winnerIndex >= 0 ? winnerIndex : undefined
+        winnerIndex >= 0 ? winnerIndex : undefined,
       );
       resetCourt(pendingCourt.id);
       moveNextActiveQueueToCourt(pendingCourt!);
@@ -181,7 +186,7 @@ export default function CourtScreen() {
           q.autoStart &&
           q.teams &&
           q.teams.length > 0 &&
-          q.teams.every((team) => team.players.length === 2)
+          q.teams.every((team) => team.players.length === 2),
       );
       if (autoStartQueue) {
         useCourtStore
@@ -203,7 +208,7 @@ export default function CourtScreen() {
         }
         showSnackbar(
           `Queue '${autoStartQueue.name}' auto-assigned to ${pendingMoveCourt.name}`,
-          "success"
+          "success",
         );
       }
     }
@@ -225,7 +230,7 @@ export default function CourtScreen() {
         court.id !== selectedCourt.id &&
         court.teams &&
         court.teams.length > 0 &&
-        court.teams.every((team) => team.players.length === 0)
+        court.teams.every((team) => team.players.length === 0),
     );
     if (availableEmptyCourts.length === 1) {
       // Auto-move players to the only empty court
@@ -386,94 +391,115 @@ export default function CourtScreen() {
   };
 
   return (
-    <View className="p-8 pt-20 h-full bg-white">
+    <View className="p-8 h-full bg-white">
       {courts.length > 0 && (
-        <ScrollView>
+        <ScrollView
+          contentContainerStyle={
+            isLandscape ? { flexDirection: "row", flexWrap: "wrap" } : undefined
+          }
+        >
           {courts.map((c, i) => (
-            <Card
+            <View
               key={i}
-              className="mb-4"
-              contentStyle={{
-                padding: 8,
-                borderRadius: 5,
-              }}
+              style={[
+                isLandscape
+                  ? {
+                      width: `${100 / columnsPerRow}%` as `${number}%`,
+                      paddingHorizontal: 4,
+                    }
+                  : {},
+              ]}
             >
-              <Card.Title
-                title={c.name}
-                subtitle={`${
-                  c.timeStart && c.timeEnd
-                    ? formatTime(c.timeStart) + " - " + formatTime(c.timeEnd)
-                    : ""
-                }`}
-                left={(props) => (
-                  <View className="relative">
-                    <Avatar.Icon {...props} icon="badminton" />
-                    {c.shuttleUsed != undefined && (
-                      <Badge
-                        className="absolute -top-0.5 -right-0.5 font-bold"
-                        style={{ backgroundColor: "#ffb703", color: "#023047" }}
-                        size={16}
-                      >
-                        {c.shuttleUsed ?? 0}
-                      </Badge>
-                    )}
-                  </View>
-                )}
-                right={(props) => (
-                  <IconButton
-                    {...props}
-                    icon="dots-vertical"
-                    onPress={() => showActions(c)}
-                  />
-                )}
-                titleVariant="titleLarge"
-              ></Card.Title>
-              <Card.Content className="flex flex-row gap-2">
-                {c.teams?.some((t) => t.players.length > 0) &&
-                  c.teams.map((t, ti) => (
-                    <List.Section key={`${i}-${ti}`} className="w-1/2">
-                      {t.players.map((p, pi) => (
-                        <List.Item
-                          key={`${ti}-${pi}`}
-                          title={p.name}
-                          left={(props) => (
-                            <List.Icon
-                              {...props}
-                              icon={({ size, color }) => {
-                                const teamColor = TEAM_COLORS?.[ti] || color;
-                                return (
-                                  <FontAwesome5
-                                    name="user-alt"
-                                    size={size}
-                                    color={teamColor}
-                                  />
-                                );
-                              }}
-                            />
-                          )}
-                        />
-                      ))}
-                    </List.Section>
-                  ))}
-
-                {(!c.teams?.length ||
-                  c.teams.every((t) => t.players.length === 0)) && (
-                  <View className="flex-row justify-center align-center py-5">
-                    <Text>No players available in this court.</Text>
-                  </View>
-                )}
-              </Card.Content>
-              <Card.Actions>
-                <Button
-                  mode="contained"
-                  className="w-full"
-                  disabled={!c.teams?.every((x) => x.players.length > 0)}
-                  onPress={() => completeGame(c)}
+              <Card
+                className="mb-4"
+                contentStyle={{
+                  padding: 8,
+                  borderRadius: 5,
+                }}
+              >
+                <Card.Title
+                  title={c.name}
+                  subtitle={`${
+                    c.timeStart && c.timeEnd
+                      ? formatTime(c.timeStart) + " - " + formatTime(c.timeEnd)
+                      : ""
+                  }`}
+                  left={(props) => (
+                    <View className="relative">
+                      <Avatar.Icon {...props} icon="badminton" />
+                      {c.shuttleUsed != undefined && (
+                        <Badge
+                          className="absolute -top-0.5 -right-0.5 font-bold"
+                          style={{
+                            backgroundColor: "#ffb703",
+                            color: "#023047",
+                          }}
+                          size={16}
+                        >
+                          {c.shuttleUsed ?? 0}
+                        </Badge>
+                      )}
+                    </View>
+                  )}
+                  right={(props) => (
+                    <IconButton
+                      {...props}
+                      icon="dots-vertical"
+                      onPress={() => showActions(c)}
+                    />
+                  )}
+                  titleVariant="titleLarge"
+                ></Card.Title>
+                <Card.Content
+                  className="flex flex-row gap-2"
+                  style={{ minHeight: 120 }}
                 >
-                  DONE
-                </Button>
-              </Card.Actions>
-            </Card>
+                  {c.teams?.some((t) => t.players.length > 0) &&
+                    c.teams.map((t, ti) => (
+                      <List.Section key={`${i}-${ti}`} className="w-1/2">
+                        {t.players.map((p, pi) => (
+                          <List.Item
+                            key={`${ti}-${pi}`}
+                            title={p.name}
+                            left={(props) => (
+                              <List.Icon
+                                {...props}
+                                icon={({ size, color }) => {
+                                  const teamColor = TEAM_COLORS?.[ti] || color;
+                                  return (
+                                    <FontAwesome5
+                                      name="user-alt"
+                                      size={size}
+                                      color={teamColor}
+                                    />
+                                  );
+                                }}
+                              />
+                            )}
+                          />
+                        ))}
+                      </List.Section>
+                    ))}
+
+                  {(!c.teams?.length ||
+                    c.teams.every((t) => t.players.length === 0)) && (
+                    <View className="flex-row justify-center align-center py-5">
+                      <Text>No players available in this court.</Text>
+                    </View>
+                  )}
+                </Card.Content>
+                <Card.Actions>
+                  <Button
+                    mode="contained"
+                    className="w-full"
+                    disabled={!c.teams?.every((x) => x.players.length > 0)}
+                    onPress={() => completeGame(c)}
+                  >
+                    DONE
+                  </Button>
+                </Card.Actions>
+              </Card>
+            </View>
           ))}
         </ScrollView>
       )}

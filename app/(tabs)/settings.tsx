@@ -1,20 +1,25 @@
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { RELEASES_PAGE, useGithubRelease } from "@/hooks/useGithubRelease";
+import { useOrientation } from "@/hooks/useOrientation";
+import { compareVersions } from "@/shared/version";
 import resetSession from "@/shared/resetSession";
 import useCourtStore from "@/stores/useCourtStore";
 import { useMatchStore } from "@/stores/useMatchStore";
 import usePlayerStore from "@/stores/usePlayerStore";
+import useSettingsStore from "@/stores/useSettingsStore";
 import useSnackbarStore from "@/stores/useSnackbarStore";
 import useTeamStore from "@/stores/useTeamStore";
 import { FontAwesome, FontAwesome6, Ionicons } from "@expo/vector-icons";
-import Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { ScrollView, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
 import {
+  ActivityIndicator,
   Card,
   Divider,
   Icon,
   IconButton,
+  SegmentedButtons,
   Text,
   TextInput,
 } from "react-native-paper";
@@ -26,6 +31,9 @@ import TeamModal from "../components/settings/team-modal";
 
 export default function SettingsScreen() {
   const { colors } = useAppTheme();
+  const { isLandscape } = useOrientation();
+  const columnsPerRow = useSettingsStore((x) => x.columnsPerRow);
+  const setColumnsPerRow = useSettingsStore((x) => x.setColumnsPerRow);
   const players = usePlayerStore((state) => state.players);
   const courts = useCourtStore((state) => state.courts);
 
@@ -95,6 +103,44 @@ export default function SettingsScreen() {
 
   const openHelp = () => setShowHelpModal(true);
 
+  const {
+    status: releaseStatus,
+    latest: latestRelease,
+    currentVersion,
+    refresh: refreshRelease,
+  } = useGithubRelease();
+
+  const updateSubtitle = {
+    loading: "Checking...",
+    "up-to-date": "Up to date",
+    "update-available": `v${latestRelease?.version} available`,
+    "no-release": "No releases yet",
+    error: "Tap to retry",
+  }[releaseStatus];
+
+  const openAppVersion = () => {
+    // Release notes for the installed version when it is the latest release,
+    // otherwise the full releases list on GitHub.
+    const isLatest =
+      latestRelease &&
+      compareVersions(latestRelease.version, currentVersion) === 0;
+    Linking.openURL(isLatest ? latestRelease.pageUrl : RELEASES_PAGE);
+  };
+
+  const handleUpdatePress = () => {
+    if (releaseStatus === "update-available" && latestRelease) {
+      Linking.openURL(latestRelease.apkUrl ?? latestRelease.pageUrl);
+      return;
+    }
+    if (releaseStatus === "loading") return;
+    refreshRelease();
+    if (releaseStatus === "up-to-date") {
+      useSnackbarStore
+        .getState()
+        .showSnackbar(`You're on the latest version (v${currentVersion})`, "success");
+    }
+  };
+
   const buyMeACoffee = () => {
     setShowDonationModal(true);
   }; // Sync shuttleUsed field with getTotalShuttleUsed unless overridden
@@ -133,16 +179,12 @@ export default function SettingsScreen() {
   ]);
 
   return (
-    <View className="pt-12 h-full bg-white">
+    <View className="pt-12 pb- h-full bg-white">
       <View className="p-4 pt-0 items-end">
         <Text
           style={{ textAlign: "right" }}
           className="text-xs text-gray-400"
-        >{`Queue Master ver. ${
-          Constants?.manifest?.version ??
-          Constants?.expoConfig?.version ??
-          "1.0.0"
-        }`}</Text>
+        >{`Queue Master ver. ${currentVersion}`}</Text>
       </View>
       <ScrollView>
         <View className="flex items-center p-4 bg-gray-100">
@@ -271,6 +313,29 @@ export default function SettingsScreen() {
           </View>
           <Divider bold />
         </View>
+        <View className="mx-5 mt-8">
+          <Text variant="labelMedium" className="text-gray-500 mb-2">
+            Landscape Columns per Row
+          </Text>
+          <SegmentedButtons
+            style={{ width: "50%" }}
+            theme={{
+              colors: {
+                secondaryContainer: colors.primary,
+                onSecondaryContainer: "#FFFFFF",
+                outline: "#d1d5db",
+              },
+            }}
+            value={columnsPerRow.toString()}
+            onValueChange={(value) => setColumnsPerRow(parseInt(value))}
+            buttons={[
+              { value: "1", label: "1" },
+              { value: "2", label: "2" },
+              { value: "3", label: "3" },
+              { value: "4", label: "4" },
+            ]}
+          />
+        </View>
         <View className="flex-row gap-5 mx-5 mt-10 justify-center">
           <Card className="flex-1 items-center" onPress={showTeamManagement}>
             <Card.Content className="flex flex-col justify-center items-center h-24">
@@ -346,7 +411,7 @@ export default function SettingsScreen() {
             </Card.Content>
           </Card>
         </View>
-        <View className="flex-row gap-5 mx-5 mt-5 justify-center">
+        <View className="flex-row gap-5 m-5 justify-center">
           <Card className="flex-1 items-center opacity-50 bg-gray-200">
             <Card.Content className="flex flex-col justify-center items-center h-24">
               <View className="mb-1">
@@ -382,6 +447,80 @@ export default function SettingsScreen() {
                 numberOfLines={1}
               >
                 Buy me a Coffee
+              </Text>
+            </Card.Content>
+          </Card>
+        </View>
+        <View className="flex-row gap-5 mx-5 mb-5 justify-center">
+          <Card className="flex-1 items-center" onPress={openAppVersion}>
+            <Card.Content className="flex flex-col justify-center items-center h-24">
+              <View className="mb-1">
+                <Ionicons
+                  name="information-circle-outline"
+                  size={32}
+                  color={colors.onSurfaceVariant}
+                />
+              </View>
+              <Text
+                variant="labelSmall"
+                className="w-full text-center text-gray-400"
+              >
+                App Version
+              </Text>
+              <Text
+                variant="labelSmall"
+                className="w-full text-center text-gray-500"
+              >
+                v{currentVersion}
+              </Text>
+            </Card.Content>
+          </Card>
+          <Card
+            className="flex-1 items-center"
+            style={
+              releaseStatus === "update-available"
+                ? { backgroundColor: colors.primaryContainer }
+                : undefined
+            }
+            onPress={handleUpdatePress}
+          >
+            <Card.Content className="flex flex-col justify-center items-center h-24">
+              <View className="mb-1">
+                {releaseStatus === "loading" ? (
+                  <ActivityIndicator
+                    size={32}
+                    color={colors.onSurfaceVariant}
+                  />
+                ) : (
+                  <Ionicons
+                    name={
+                      releaseStatus === "update-available"
+                        ? "cloud-download-outline"
+                        : releaseStatus === "up-to-date"
+                        ? "checkmark-circle-outline"
+                        : "refresh-circle-outline"
+                    }
+                    size={32}
+                    color={
+                      releaseStatus === "update-available"
+                        ? colors.primary
+                        : colors.onSurfaceVariant
+                    }
+                  />
+                )}
+              </View>
+              <Text
+                variant="labelSmall"
+                className="w-full text-center text-gray-400"
+              >
+                Update Version
+              </Text>
+              <Text
+                variant="labelSmall"
+                className="w-full text-center text-gray-500"
+                numberOfLines={1}
+              >
+                {updateSubtitle}
               </Text>
             </Card.Content>
           </Card>

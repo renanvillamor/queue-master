@@ -1,7 +1,8 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import useGenericModalStore from "@/stores/useGenericModalStore";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { Button, Modal, Portal, Text, TextInput } from "react-native-paper";
 
 type TextInputModalOptions = {
@@ -24,6 +25,22 @@ function TextInputModal({
   onSave,
 }: TextInputModalOptions) {
   const styles = useStyles();
+  const { isLandscape } = useOrientation();
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboardOffset(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboardOffset(0);
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   const {
     control,
     handleSubmit,
@@ -36,10 +53,10 @@ function TextInputModal({
     mode: "onChange",
   });
   const textInputModalVisible = useGenericModalStore(
-    (state) => state.textInputModalVisible
+    (state) => state.textInputModalVisible,
   );
   const toggleTextInputModal = useGenericModalStore(
-    (state) => state.toggleTextInputModal
+    (state) => state.toggleTextInputModal,
   );
 
   useEffect(() => {
@@ -59,7 +76,11 @@ function TextInputModal({
       <Modal
         visible={textInputModalVisible}
         onDismiss={() => toggleTextInputModal(false)}
-        contentContainerStyle={styles.modal}
+        contentContainerStyle={[
+          styles.modal,
+          isLandscape && { width: "50%" },
+          { marginBottom: keyboardOffset },
+        ]}
       >
         <View className="flex gap-4">
           {title && (
@@ -114,7 +135,6 @@ const useStyles = () =>
   StyleSheet.create({
     modal: {
       width: "90%",
-      height: "30%",
       padding: 20,
       backgroundColor: "whitesmoke",
       alignSelf: "center",

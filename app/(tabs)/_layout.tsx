@@ -2,13 +2,20 @@ import { FontAwesome5, FontAwesome6 } from "@expo/vector-icons";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Tabs } from "expo-router";
 import React from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { backgroundColor: "#0077b6", height: 80 },
+        tabBarStyle: {
+          backgroundColor: "#0077b6",
+          height: 80 + insets.bottom,
+          paddingBottom: insets.bottom,
+        },
         tabBarActiveTintColor: "#FFF",
         tabBarInactiveTintColor: "#C1C5C7",
         tabBarItemStyle: { marginVertical: 10 },

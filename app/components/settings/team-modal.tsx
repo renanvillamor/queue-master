@@ -1,3 +1,4 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import useGenericModalStore from "@/stores/useGenericModalStore";
 import useTeamStore from "@/stores/useTeamStore";
 import React, { useState } from "react";
@@ -21,7 +22,7 @@ export default function TeamModal({ visible, onDismiss }: Props) {
 
   const handlePlayerSubmit = (
     data: { name: string; level: string },
-    mode: "add" | "edit"
+    mode: "add" | "edit",
   ) => {
     if (mode === "add") {
       const { name, level } = data;
@@ -46,8 +47,9 @@ export default function TeamModal({ visible, onDismiss }: Props) {
   };
 
   const toggleTextInputModal = useGenericModalStore(
-    (state) => state.toggleTextInputModal
+    (state) => state.toggleTextInputModal,
   );
+  const { isLandscape } = useOrientation();
   const { height: windowHeight } = Dimensions.get("window");
   const modalMaxHeight = Math.min(700, Math.floor(windowHeight * 0.8));
 
@@ -60,7 +62,7 @@ export default function TeamModal({ visible, onDismiss }: Props) {
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
 
   const sortedPlayers = [...players].sort((a, b) =>
-    a.name.localeCompare(b.name)
+    a.name.localeCompare(b.name),
   );
 
   const onAddPlayer = () => {
@@ -72,7 +74,7 @@ export default function TeamModal({ visible, onDismiss }: Props) {
       visible={visible}
       onDismiss={onDismiss}
       contentContainerStyle={{
-        width: "90%",
+        width: isLandscape ? "50%" : "90%",
         alignSelf: "center",
         backgroundColor: "whitesmoke",
         padding: 12,

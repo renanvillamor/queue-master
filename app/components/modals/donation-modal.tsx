@@ -1,3 +1,4 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import React from "react";
 import { Image, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Modal, Text } from "react-native-paper";
@@ -8,11 +9,13 @@ type Props = {
 };
 
 export default function DonationModal({ visible, onDismiss }: Props) {
+  const { isLandscape } = useOrientation();
+
   return (
     <Modal
       visible={visible}
       onDismiss={onDismiss}
-      contentContainerStyle={styles.modal}
+      contentContainerStyle={[styles.modal, isLandscape && { width: "50%" }]}
     >
       <ScrollView className="flex-1 p-6" showsVerticalScrollIndicator={false}>
         <Text variant="titleLarge" className="text-center mb-4">

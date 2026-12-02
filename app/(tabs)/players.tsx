@@ -6,12 +6,14 @@ import {
   QUEUE_PREFIX,
 } from "@/app.constants";
 import { useAppTheme } from "@/hooks/useAppTheme";
+import { useOrientation } from "@/hooks/useOrientation";
 import { OptionItem } from "@/models/OptionItem";
 import { Player } from "@/models/Player";
 import useGenericModalStore from "@/stores/useGenericModalStore";
 import { useMatchStore } from "@/stores/useMatchStore";
 import usePlayerStore from "@/stores/usePlayerStore";
 import useQueueStore from "@/stores/useQueueStore";
+import useSettingsStore from "@/stores/useSettingsStore";
 import useSnackbarStore from "@/stores/useSnackbarStore";
 import {
   FontAwesome5,
@@ -32,13 +34,22 @@ import PlayerForm from "../components/player/player-form";
 import PlayerHistoryModal from "../components/player/player-history-modal";
 import SortModal from "../components/player/sort-modal";
 
+const LEVEL_COLORS: Record<string, string> = {
+  Beginner: "#60a5fa",
+  Intermediate: "#4ade80",
+  Advanced: "#fb923c",
+  Pro: "#f87171",
+};
+
 export default function PlayersScreen() {
   const styles = useStyles();
   const { colors } = useAppTheme();
+  const { isLandscape } = useOrientation();
+  const columnsPerRow = useSettingsStore((x) => x.columnsPerRow);
   const statePlayers = usePlayerStore((state) => state.players);
   const players = useMemo(
     () => statePlayers.filter((p) => !!p.isActive),
-    [statePlayers]
+    [statePlayers],
   );
   const [filteredPlayers, setFilteredPlayers] = useState<Player[]>([]);
   const [selectedPlayer, setSelectedPlayer] = useState<Player>();
@@ -50,15 +61,19 @@ export default function PlayersScreen() {
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedPlayers, setSelectedPlayers] = useState<Player[]>([]);
   const [multiSelectActionMode, setMultiSelectActionMode] = useState(false);
+  // Guard against React Native Switch snap-back double-fire in multi-select mode
+  const multiSelectSwitchGuardRef = useRef<Record<string, boolean | undefined>>(
+    {},
+  );
   const [sortField, setSortField] = useState<"name" | "lastPlayed" | "matches">(
-    "name"
+    "name",
   );
   const [sortAscending, setSortAscending] = useState(true);
   const [showSortModal, setShowSortModal] = useState(false);
 
   // Auto pairing state
-  const generateDisjointMatchSuggestions = useMatchStore(
-    (s) => s.generateDisjointMatchSuggestions
+  const generateStructuredSuggestions = useMatchStore(
+    (s) => s.generateStructuredSuggestions,
   );
   const [suggestions, setSuggestions] = useState<
     {
@@ -118,7 +133,7 @@ export default function PlayersScreen() {
 
     // Check for duplicate names (excluding the current player)
     const duplicate = statePlayers.find(
-      (x) => x.name === name && x.id !== selectedPlayer.id
+      (x) => x.name === name && x.id !== selectedPlayer.id,
     );
     if (duplicate) {
       showSnackbar(`Player name "${name}" already exists`, "error");
@@ -143,7 +158,7 @@ export default function PlayersScreen() {
   const addPlayerToQueue = useQueueStore((state) => state.addPlayerToQueue);
 
   const toggleSelectModal = useGenericModalStore(
-    (state) => state.toggleSelectModal
+    (state) => state.toggleSelectModal,
   );
 
   const initialRef: any = null;
@@ -154,7 +169,7 @@ export default function PlayersScreen() {
     player: Player,
     flag: keyof Player,
     value: any,
-    updateSelected = true
+    updateSelected = true,
   ) => {
     const updated = { ...player, [flag]: value } as Player;
     usePlayerStore.getState().updatePlayer(updated);
@@ -167,7 +182,7 @@ export default function PlayersScreen() {
   const updatePlayersFlagBulk = (
     playersToUpdate: Player[],
     flag: keyof Player,
-    value: any
+    value: any,
   ) => {
     playersToUpdate.forEach((p) => {
       const updated = { ...p, [flag]: value } as Player;
@@ -179,10 +194,20 @@ export default function PlayersScreen() {
 
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyPlayer, setHistoryPlayer] = useState<Player | undefined>(
-    undefined
+    undefined,
   );
   const [showEditModal, setShowEditModal] = useState(false);
   const matches = useMatchStore((s) => s.matches);
+
+  useEffect(() => {
+    if (playerFilter === PLAYER_STATUS.WAITING) {
+      setSortField("lastPlayed");
+      setSortAscending(true);
+    } else if (playerFilter === "all") {
+      setSortField("name");
+      setSortAscending(true);
+    }
+  }, [playerFilter]);
 
   useEffect(() => {
     let filtered = [...players];
@@ -220,7 +245,7 @@ export default function PlayersScreen() {
     if (searchQuery) {
       filtered = filtered.filter(
         (x) =>
-          x.name && x.name.toLowerCase().includes(searchQuery.toLowerCase())
+          x.name && x.name.toLowerCase().includes(searchQuery.toLowerCase()),
       );
     }
 
@@ -255,12 +280,12 @@ export default function PlayersScreen() {
             if (value) {
               showSnackbar(
                 `Player ${selectedPlayer.name} marked idle — excluded from auto-pairing and queueing`,
-                "info"
+                "info",
               );
             } else {
               showSnackbar(
                 `Player ${selectedPlayer.name} removed from idle — included in auto-pairing and queueable`,
-                "success"
+                "success",
               );
             }
           }
@@ -350,12 +375,29 @@ export default function PlayersScreen() {
       isSwitch: true,
       switchValue: allIdle,
       onSwitchChange: (value: boolean) => {
+        // Ignore snap-back: RN Switch fires onValueChange twice (intended + snap-back)
+        // when the controlled value hasn't updated yet before native reconciliation.
+        const pending = multiSelectSwitchGuardRef.current["idle"];
+        if (pending !== undefined && pending !== value) {
+          multiSelectSwitchGuardRef.current["idle"] = undefined;
+          return;
+        }
+        multiSelectSwitchGuardRef.current["idle"] = value;
+        setTimeout(() => {
+          multiSelectSwitchGuardRef.current["idle"] = undefined;
+        }, 300);
+
         updatePlayersFlagBulk(updatedSelectedPlayers, "idle", value);
+        setActions((prev) =>
+          prev.map((a) =>
+            a.value === "idle" ? { ...a, switchValue: value } : a,
+          ),
+        );
         showSnackbar(
           `${updatedSelectedPlayers.length} player(s) marked ${
             value ? "idle" : "active"
           }`,
-          "success"
+          "success",
         );
       },
     });
@@ -367,12 +409,27 @@ export default function PlayersScreen() {
       isSwitch: true,
       switchValue: allNonPaying,
       onSwitchChange: (value: boolean) => {
+        const pending = multiSelectSwitchGuardRef.current["non-paying"];
+        if (pending !== undefined && pending !== value) {
+          multiSelectSwitchGuardRef.current["non-paying"] = undefined;
+          return;
+        }
+        multiSelectSwitchGuardRef.current["non-paying"] = value;
+        setTimeout(() => {
+          multiSelectSwitchGuardRef.current["non-paying"] = undefined;
+        }, 300);
+
         updatePlayersFlagBulk(updatedSelectedPlayers, "nonPaying", value);
+        setActions((prev) =>
+          prev.map((a) =>
+            a.value === "non-paying" ? { ...a, switchValue: value } : a,
+          ),
+        );
         showSnackbar(
           `${updatedSelectedPlayers.length} player(s) marked ${
             value ? "non-paying" : "paying"
           }`,
-          "success"
+          "success",
         );
       },
     });
@@ -388,7 +445,7 @@ export default function PlayersScreen() {
     if (selectedPlayer?.idle) {
       showSnackbar(
         `Player ${selectedPlayer?.name} is marked idle and cannot be queued`,
-        "error"
+        "error",
       );
       setSelectedPlayer(undefined);
       toggleSelectModal(false);
@@ -400,7 +457,7 @@ export default function PlayersScreen() {
         (queue) =>
           queue.isActive &&
           queue.teams &&
-          queue.teams.some((team) => team.players.length < 2)
+          queue.teams.some((team) => team.players.length < 2),
       );
 
     if (queuesWithOpenTeam.length === 0) {
@@ -435,7 +492,7 @@ export default function PlayersScreen() {
 
     // Only queue players with status WAITING and not idle
     const waitingPlayers = latestPlayers.filter(
-      (p) => p.status === PLAYER_STATUS.WAITING && !p.idle
+      (p) => p.status === PLAYER_STATUS.WAITING && !p.idle,
     );
 
     let queuedCount = 0;
@@ -451,7 +508,7 @@ export default function PlayersScreen() {
         // Count total players in all teams
         const totalPlayers = queue.teams.reduce(
           (sum, team) => sum + team.players.length,
-          0
+          0,
         );
         return queue.isActive && totalPlayers + group.length <= 4;
       });
@@ -577,14 +634,14 @@ export default function PlayersScreen() {
       queues
         .filter((q) => q.isActive)
         .flatMap((q) => q.teams?.flatMap((t) => t.players) || [])
-        .map((p) => p.id)
+        .map((p) => p.id),
     );
     // Exclude players marked idle from auto-pairing eligibility
     return players.filter(
       (p) =>
         p.status === PLAYER_STATUS.WAITING &&
         !playersInQueues.has(p.id) &&
-        !p.idle
+        !p.idle,
     );
   };
 
@@ -595,7 +652,7 @@ export default function PlayersScreen() {
         (q) =>
           q.isActive &&
           q.teams &&
-          q.teams.every((team) => team.players.length === 0)
+          q.teams.every((team) => team.players.length === 0),
       );
 
   const handleGenerateSuggestions = () => {
@@ -604,19 +661,12 @@ export default function PlayersScreen() {
       showSnackbar("Need at least 4 waiting players", "error");
       return;
     }
-    // Fisher-Yates shuffle the entire eligible pool to ensure full randomization
-    const shuffledEligible = (() => {
-      const arr = [...eligible];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    })();
 
-    // Clear previous suggestions then generate new disjoint suggestions
+    // Clear previous suggestions then generate new structured suggestions
     setSuggestions([]);
-    const disjoint = generateDisjointMatchSuggestions(shuffledEligible);
+    // The structured algorithm handles its own priority sorting internally;
+    // pass the eligible pool unsorted so the function controls ordering.
+    const disjoint = generateStructuredSuggestions(eligible);
     if (!disjoint.length) {
       showSnackbar("Unable to generate suggestions", "error");
       return;
@@ -630,7 +680,7 @@ export default function PlayersScreen() {
         })),
         score: m.meta.score,
         components: m.meta.components,
-      }))
+      })),
     );
   };
 
@@ -665,8 +715,11 @@ export default function PlayersScreen() {
     // Mark players as queued
     filteredTeams.forEach((t) =>
       t.players.forEach((p) =>
-        updatePlayer({ ...p, status: PLAYER_STATUS.QUEUED as Player["status"] })
-      )
+        updatePlayer({
+          ...p,
+          status: PLAYER_STATUS.QUEUED as Player["status"],
+        }),
+      ),
     );
     setSuggestions((prev) => prev.filter((s) => s.id !== id));
     showSnackbar("Match queued", "success");
@@ -675,7 +728,7 @@ export default function PlayersScreen() {
   const closeSuggestions = () => setSuggestions([]);
 
   return (
-    <View className="p-8 pt-20 h-full bg-white">
+    <View className="p-8 h-full bg-white">
       <View>
         <View className="flex-row items-center mb-4">
           <Searchbar
@@ -707,6 +760,32 @@ export default function PlayersScreen() {
 
         {multiSelectMode && (
           <View className="flex-row items-center mb-3 justify-between bg-slate-50 px-2 py-1">
+            <IconButton
+              icon={() => (
+                <MaterialCommunityIcons
+                  name={
+                    selectedPlayers.length === filteredPlayers.length
+                      ? "checkbox-marked"
+                      : "checkbox-blank-outline"
+                  }
+                  size={22}
+                  color={colors.onSurfaceVariant}
+                />
+              )}
+              onPress={() => {
+                if (selectedPlayers.length === filteredPlayers.length) {
+                  setSelectedPlayers([]);
+                } else {
+                  setSelectedPlayers([...filteredPlayers]);
+                }
+              }}
+              style={{ margin: 0 }}
+              accessibilityLabel={
+                selectedPlayers.length === filteredPlayers.length
+                  ? "Deselect all"
+                  : "Select all"
+              }
+            />
             <Text className="font-bold text-base">
               {selectedPlayers.length} player
               {selectedPlayers.length > 1 ? "s" : ""} selected
@@ -742,7 +821,13 @@ export default function PlayersScreen() {
 
         {filteredPlayers.length > 0 && (
           <ScrollView className="mb-36">
-            <List.Section>
+            <List.Section
+              style={
+                isLandscape
+                  ? { flexDirection: "row", flexWrap: "wrap" }
+                  : undefined
+              }
+            >
               {filteredPlayers.map((p, i) => {
                 const isSelected = selectedPlayers.some((sp) => sp.id === p.id);
                 const leftBorderStyle = {
@@ -758,49 +843,74 @@ export default function PlayersScreen() {
                       ]
                     : [styles.player, leftBorderStyle];
                 return (
-                  <List.Item
+                  <View
                     key={i}
-                    title={p.name}
-                    description={() => (
-                      <View className="flex-row flex-wrap gap-3">
-                        <View style={{ flex: 5 }}>
-                          <Text variant="labelSmall">Level: {p.level}</Text>
-                          <Text variant="labelSmall">
-                            Matches: {p.wins}/{p.matches}
-                          </Text>
+                    style={
+                      isLandscape
+                        ? {
+                            width: `${100 / columnsPerRow}%` as `${number}%`,
+                            paddingHorizontal: 4,
+                          }
+                        : undefined
+                    }
+                  >
+                    <List.Item
+                      key={i}
+                      title={p.name}
+                      description={() => (
+                        <View className="flex-row flex-wrap gap-3">
+                          <View style={{ flex: 5 }}>
+                            <Text variant="labelSmall">
+                              {"Level: "}
+                              <Text
+                                variant="labelSmall"
+                                style={{
+                                  color: p.level
+                                    ? (LEVEL_COLORS[p.level] ?? "#9ca3af")
+                                    : "#9ca3af",
+                                  fontWeight: "700",
+                                }}
+                              >
+                                {p.level ?? "—"}
+                              </Text>
+                            </Text>
+                            <Text variant="labelSmall">
+                              Matches: {p.wins}/{p.matches}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 5 }}>
+                            <Text variant="labelSmall">
+                              Status:{" "}
+                              {p.idle
+                                ? "Idle"
+                                : (p.status ?? PLAYER_STATUS.WAITING)}
+                            </Text>
+                            <Text variant="labelSmall">
+                              Last Played:{" "}
+                              {getMinutesSinceLastPlayed(p.lastPlayed)}
+                            </Text>
+                          </View>
                         </View>
-                        <View style={{ flex: 5 }}>
-                          <Text variant="labelSmall">
-                            Status:{" "}
-                            {p.idle
-                              ? "Idle"
-                              : p.status ?? PLAYER_STATUS.WAITING}
-                          </Text>
-                          <Text variant="labelSmall">
-                            Last Played:{" "}
-                            {getMinutesSinceLastPlayed(p.lastPlayed)}
-                          </Text>
-                        </View>
-                      </View>
-                    )}
-                    descriptionStyle={{ fontSize: 12 }}
-                    left={(props) => (
-                      <List.Icon
-                        {...props}
-                        icon={({ size, color }) => (
-                          <FontAwesome5
-                            name="user-alt"
-                            size={size}
-                            color={color}
-                          />
-                        )}
-                      />
-                    )}
-                    onPress={() => showPlayerActions(p)}
-                    onLongPress={() => onLongPressPlayer(p)}
-                    style={combinedStyle}
-                    titleStyle={{ fontSize: 18 }}
-                  />
+                      )}
+                      descriptionStyle={{ fontSize: 12 }}
+                      left={(props) => (
+                        <List.Icon
+                          {...props}
+                          icon={({ size, color }) => (
+                            <FontAwesome5
+                              name="user-alt"
+                              size={size}
+                              color={color}
+                            />
+                          )}
+                        />
+                      )}
+                      onPress={() => showPlayerActions(p)}
+                      onLongPress={() => onLongPressPlayer(p)}
+                      style={combinedStyle}
+                      titleStyle={{ fontSize: 18 }}
+                    />
+                  </View>
                 );
               })}
             </List.Section>
@@ -863,7 +973,7 @@ export default function PlayersScreen() {
               (q) =>
                 q.isActive &&
                 q.teams &&
-                q.teams.some((team) => team.players.length < 2)
+                q.teams.some((team) => team.players.length < 2),
             )
             .map((x) => ({ label: x.name!, value: x.id! }))}
           saveButtonText="Queue"
@@ -931,8 +1041,8 @@ export default function PlayersScreen() {
         matches={matches
           .filter((m) =>
             m.teams.some((t) =>
-              t.players.some((p) => p.id === historyPlayer?.id)
-            )
+              t.players.some((p) => p.id === historyPlayer?.id),
+            ),
           )
           .sort((a, b) => {
             // Sort by completedAt descending (newest first)

@@ -1,3 +1,4 @@
+import { useOrientation } from "@/hooks/useOrientation";
 import { Match } from "@/models/Match";
 import { Player } from "@/models/Player";
 import React from "react";
@@ -18,13 +19,14 @@ const PlayerHistoryModal: React.FC<PlayerHistoryModalProps> = ({
   onClose,
 }) => {
   const styles = useStyles();
+  const { isLandscape } = useOrientation();
   if (!player) return null;
 
   return (
     <Modal
       visible={visible}
       onDismiss={onClose}
-      contentContainerStyle={styles.modal}
+      contentContainerStyle={[styles.modal, isLandscape && { width: "50%" }]}
     >
       <View className="gap-4">
         <Text variant="titleMedium" className="text-center">
@@ -49,7 +51,7 @@ const PlayerHistoryModal: React.FC<PlayerHistoryModalProps> = ({
           ) : (
             matches.map((match) => {
               const teamIndex = match.teams.findIndex((t) =>
-                t.players.some((p) => p.id === player.id)
+                t.players.some((p) => p.id === player.id),
               );
               const playerTeam = match.teams[teamIndex];
               const opponentTeam = match.teams[teamIndex === 0 ? 1 : 0];
